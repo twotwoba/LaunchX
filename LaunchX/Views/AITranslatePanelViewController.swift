@@ -100,7 +100,7 @@ class AITranslatePanelViewController: NSViewController {
     private func setupUI() {
         let container = NSView(frame: view.bounds)
         container.wantsLayer = true
-        container.layer?.cornerRadius = 28
+        container.layer?.cornerRadius = LaunchXTheme.Radius.panel
         container.layer?.cornerCurve = .continuous
         container.layer?.masksToBounds = true
         container.autoresizingMask = [.width, .height]
@@ -114,7 +114,7 @@ class AITranslatePanelViewController: NSViewController {
         vev.blendingMode = .behindWindow
         vev.state = .active
         vev.wantsLayer = true
-        vev.layer?.cornerRadius = 28
+        vev.layer?.cornerRadius = LaunchXTheme.Radius.panel
         vev.layer?.cornerCurve = .continuous
         vev.layer?.masksToBounds = true
         vev.layer?.borderWidth = 0
@@ -128,7 +128,7 @@ class AITranslatePanelViewController: NSViewController {
             gev.style = .clear
             gev.tintColor = NSColor(named: "PanelBackgroundColor")
             gev.wantsLayer = true
-            gev.layer?.cornerRadius = 28
+            gev.layer?.cornerRadius = LaunchXTheme.Radius.panel
             gev.layer?.cornerCurve = .continuous
             gev.layer?.masksToBounds = true
             gev.layer?.borderWidth = 0
@@ -155,7 +155,7 @@ class AITranslatePanelViewController: NSViewController {
 
         // 标题
         let label = NSTextField(labelWithString: "AI 翻译")
-        label.font = .systemFont(ofSize: 14, weight: .semibold)
+        label.font = .systemFont(ofSize: 13, weight: .semibold)
         label.textColor = .labelColor
         label.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(label)
@@ -204,6 +204,12 @@ class AITranslatePanelViewController: NSViewController {
         containerView.addSubview(scroll)
         self.inputScrollView = scroll
 
+        // 输入区卡片背景
+        let card = RoundedCardView()
+        card.cornerRadiusValue = LaunchXTheme.Radius.row
+        card.translatesAutoresizingMaskIntoConstraints = false
+        containerView.addSubview(card, positioned: .below, relativeTo: scroll)
+
         // 输入文本视图
         let tv = NSTextView()
         tv.minSize = NSSize(width: 0, height: inputMinHeight)
@@ -216,6 +222,7 @@ class AITranslatePanelViewController: NSViewController {
             width: 0, height: CGFloat.greatestFiniteMagnitude)
         tv.textContainer?.widthTracksTextView = true
         tv.textContainer?.lineFragmentPadding = 0
+        tv.textContainerInset = NSSize(width: 8, height: 8)
         tv.font = .systemFont(ofSize: 15)
         tv.textColor = .labelColor
         tv.backgroundColor = .clear
@@ -245,9 +252,14 @@ class AITranslatePanelViewController: NSViewController {
                 equalTo: containerView.trailingAnchor, constant: -16),
             constraint,
 
-            placeholder.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 0),
+            card.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: -4),
+            card.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: 4),
+            card.topAnchor.constraint(equalTo: scroll.topAnchor, constant: -6),
+            card.bottomAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
+
+            placeholder.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 8),
             placeholder.leadingAnchor.constraint(
-                equalTo: scroll.leadingAnchor, constant: 5),
+                equalTo: scroll.leadingAnchor, constant: 8),
         ])
     }
 
@@ -441,7 +453,7 @@ class AITranslatePanelViewController: NSViewController {
 
         layoutManager.ensureLayout(for: textContainer)
         let textHeight = layoutManager.usedRect(for: textContainer).height
-        let newHeight = min(max(textHeight + 8, inputMinHeight), inputMaxHeight)
+        let newHeight = min(max(textHeight + 16, inputMinHeight), inputMaxHeight)
 
         if let constraint = inputHeightConstraint {
             if constraint.constant != newHeight {
@@ -717,7 +729,7 @@ class AITranslatePanelViewController: NSViewController {
     private func createSeparator() -> NSView {
         let separator = NSView()
         separator.wantsLayer = true
-        separator.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        separator.layer?.backgroundColor = LaunchXTheme.Color.separator.cgColor
         separator.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             separator.heightAnchor.constraint(equalToConstant: 1)

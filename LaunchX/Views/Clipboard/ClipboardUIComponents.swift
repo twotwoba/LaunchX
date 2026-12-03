@@ -277,14 +277,23 @@ class ClipboardCellView: NSTableCellView {
     }
 }
 
-// MARK: - 自定义 TableRowView（始终保持蓝色高亮）
+// MARK: - 自定义 TableRowView（始终显示中性选中块）
 
 class EmphasizedTableRowView: NSTableRowView {
     // 重写 isEmphasized 属性，始终返回 true
-    // 这样即使窗口不是 key window，选中高亮也会保持蓝色
+    // 这样即使窗口不是 key window，选中高亮也会保持可见
     override var isEmphasized: Bool {
         get { return true }
         set {}
+    }
+
+    /// 中性、圆角的选中块，与搜索面板保持一致。
+    override func drawSelection(in dirtyRect: NSRect) {
+        guard selectionHighlightStyle != .none else { return }
+        let rect = bounds.insetBy(dx: 6, dy: 2)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
+        LaunchXTheme.Color.selectionFill.setFill()
+        path.fill()
     }
 }
 
@@ -511,7 +520,7 @@ class ResizableContainerView: NSView {
 class ShortcutHintView: NSView {
 
     private let stackView = NSStackView()
-    private let keySize: CGFloat = 16
+    private let keySize: CGFloat = LaunchXTheme.Size.keyCap
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -572,10 +581,11 @@ class ShortcutHintView: NSView {
         let container = NSView()
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
-        container.layer?.cornerRadius = 3
+        container.layer?.cornerRadius = LaunchXTheme.Radius.keyCap
+        container.layer?.cornerCurve = .continuous
 
         let label = NSTextField(labelWithString: key)
-        label.font = .systemFont(ofSize: 10, weight: .medium)
+        label.font = .systemFont(ofSize: 11, weight: .medium)
         label.textColor = .secondaryLabelColor
         label.alignment = .center
         label.translatesAutoresizingMaskIntoConstraints = false

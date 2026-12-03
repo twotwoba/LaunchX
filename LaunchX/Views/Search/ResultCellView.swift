@@ -17,6 +17,11 @@ class ResultCellView: NSView {
     /// 右侧装饰元素（箭头/统计/链接），与图标垂直居中
     private let rightAccessoryStack = NSStackView()
 
+    private var trackingArea: NSTrackingArea?
+    private var isRowSelected = false
+    private var isHovered = false
+    private var isSectionHeader = false
+
     private let arrowIndicator = NSImageView()
     private let linkIndicator = NSImageView()
     private let portLabel = NSTextField(labelWithString: "")
@@ -39,7 +44,6 @@ class ResultCellView: NSView {
     private let labelColor = NSColor.labelColor
     private let secondaryLabelColor = NSColor.secondaryLabelColor
     private let tertiaryLabelColor = NSColor.tertiaryLabelColor
-    private let whiteColor = NSColor.white
 
     // MARK: - Init
 
@@ -62,7 +66,8 @@ class ResultCellView: NSView {
     private func setupViews() {
         // Background
         backgroundView.wantsLayer = true
-        backgroundView.layer?.cornerRadius = 8
+        backgroundView.layer?.cornerRadius = LaunchXTheme.Radius.row
+        backgroundView.layer?.cornerCurve = .continuous
         backgroundView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(backgroundView)
 
@@ -73,14 +78,15 @@ class ResultCellView: NSView {
         addSubview(iconView)
 
         // Name label
-        nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        nameLabel.font = .systemFont(
+            ofSize: LaunchXTheme.Typography.rowTitle, weight: .medium)
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
         nameLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         addSubview(nameLabel)
 
         // Path label
-        pathLabel.font = .systemFont(ofSize: 11)
+        pathLabel.font = .systemFont(ofSize: LaunchXTheme.Typography.rowSecondary)
         pathLabel.textColor = secondaryLabelColor
         pathLabel.lineBreakMode = .byTruncatingMiddle
         pathLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -89,13 +95,16 @@ class ResultCellView: NSView {
 
         // Alias badge
         aliasBadgeView.wantsLayer = true
-        aliasBadgeView.layer?.cornerRadius = 6
-        aliasBadgeView.layer?.backgroundColor = NSColor.systemGray.withAlphaComponent(0.25).cgColor
+        aliasBadgeView.layer?.cornerRadius = LaunchXTheme.Radius.badge
+        aliasBadgeView.layer?.cornerCurve = .continuous
+        aliasBadgeView.layer?.backgroundColor = LaunchXTheme.Color.controlSurface.cgColor
+        aliasBadgeView.layer?.borderWidth = 1
+        aliasBadgeView.layer?.borderColor = LaunchXTheme.Color.border.cgColor
         aliasBadgeView.translatesAutoresizingMaskIntoConstraints = false
         aliasBadgeView.isHidden = true
         addSubview(aliasBadgeView)
 
-        aliasLabel.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+        aliasLabel.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
         aliasLabel.textColor = secondaryLabelColor
         aliasLabel.translatesAutoresizingMaskIntoConstraints = false
         aliasLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -118,16 +127,18 @@ class ResultCellView: NSView {
 
         NSLayoutConstraint.activate([
             // Background
-            backgroundView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            backgroundView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            backgroundView.leadingAnchor.constraint(
+                equalTo: leadingAnchor, constant: LaunchXTheme.Spacing.rowInset),
+            backgroundView.trailingAnchor.constraint(
+                equalTo: trailingAnchor, constant: -LaunchXTheme.Spacing.rowInset),
             backgroundView.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             backgroundView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 
             // Icon
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 24),
-            iconView.heightAnchor.constraint(equalToConstant: 24),
+            iconView.widthAnchor.constraint(equalToConstant: LaunchXTheme.Size.icon),
+            iconView.heightAnchor.constraint(equalToConstant: LaunchXTheme.Size.icon),
 
             // Name label — dynamic centerY (adjusted for path presence)
             nameLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 12),
@@ -135,13 +146,13 @@ class ResultCellView: NSView {
             nameLabel.trailingAnchor.constraint(
                 lessThanOrEqualTo: rightAccessoryStack.leadingAnchor, constant: -12),
             nameLabel.trailingAnchor.constraint(
-                lessThanOrEqualTo: trailingAnchor, constant: -20),
+                lessThanOrEqualTo: trailingAnchor, constant: -16),
 
             // Path label — below name, same leading
             pathLabel.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor),
             pathTopConstraint,
             pathLabel.trailingAnchor.constraint(
-                lessThanOrEqualTo: trailingAnchor, constant: -20),
+                lessThanOrEqualTo: trailingAnchor, constant: -16),
 
             // Alias badge
             aliasBadgeView.leadingAnchor.constraint(equalTo: nameLabel.trailingAnchor, constant: 8),
@@ -153,7 +164,7 @@ class ResultCellView: NSView {
             aliasLabel.bottomAnchor.constraint(equalTo: aliasBadgeView.bottomAnchor, constant: -2),
 
             // Right accessory stack — centered with icon
-            rightAccessoryStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
+            rightAccessoryStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
             rightAccessoryStack.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
         ])
     }
@@ -219,6 +230,11 @@ class ResultCellView: NSView {
             return
         }
 
+        if isSectionHeader {
+            isSectionHeader = false
+            isHovered = false
+        }
+
         iconView.isHidden = false
         nameLabel.isHidden = false
 
@@ -262,8 +278,8 @@ class ResultCellView: NSView {
             isApp || item.isWebLink || item.isUtility || item.isSystemCommand
             || isEntry || hasProcessStats || isReminder || item.isClaudeCodeItem
         nameLabel.font = isPremiumItem
-            ? .systemFont(ofSize: 14, weight: .medium)
-            : .systemFont(ofSize: 13, weight: .medium)
+            ? .systemFont(ofSize: LaunchXTheme.Typography.rowTitleStrong, weight: .medium)
+            : .systemFont(ofSize: LaunchXTheme.Typography.rowTitle, weight: .medium)
 
         // ---- 右侧装饰 ----
         configureRightAccessories(
@@ -280,15 +296,10 @@ class ResultCellView: NSView {
         if item.isReminder {
             let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
             iconView.image = item.icon.withSymbolConfiguration(config)
-            let color: NSColor = item.reminderColor ?? .systemOrange
-            iconView.contentTintColor = isSelected ? whiteColor : color
+            iconView.contentTintColor = item.reminderColor ?? .systemOrange
         } else {
             iconView.image = item.icon
-            if item.isClaudeCodeItem && item.path == "active" {
-                iconView.contentTintColor = isSelected ? whiteColor : nil
-            } else {
-                iconView.contentTintColor = nil
-            }
+            iconView.contentTintColor = nil
         }
     }
 
@@ -316,8 +327,7 @@ class ResultCellView: NSView {
 
         if isReminder {
             linkIndicator.isHidden = item.reminderURL == nil
-            linkIndicator.contentTintColor = isSelected
-                ? whiteColor.withAlphaComponent(0.9) : .systemBlue
+            linkIndicator.contentTintColor = .systemBlue
         } else {
             linkIndicator.isHidden = true
         }
@@ -348,8 +358,7 @@ class ResultCellView: NSView {
             portLabel.lineBreakMode = .byTruncatingTail
             // 提醒模式：停用固定宽度，按内容自适应，完整显示「列表名 • 日期」
             portLabelWidthConstraint.isActive = false
-            portLabel.textColor = isSelected
-                ? whiteColor.withAlphaComponent(0.9) : secondaryLabelColor
+            portLabel.textColor = secondaryLabelColor
             portLabel.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
             portLabel.setContentHuggingPriority(.required, for: .horizontal)
             cpuIcon.isHidden = true
@@ -371,39 +380,92 @@ class ResultCellView: NSView {
     }
 
     private func applySelectionStyle(isSelected: Bool, isReminder: Bool) {
-        if isSelected {
-            backgroundView.layer?.backgroundColor =
-                NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
-            nameLabel.textColor = whiteColor
-            pathLabel.textColor = whiteColor.withAlphaComponent(0.8)
-            arrowIndicator.contentTintColor = whiteColor.withAlphaComponent(0.8)
-            linkIndicator.contentTintColor = whiteColor.withAlphaComponent(0.9)
-            portLabel.textColor = isReminder
-                ? whiteColor.withAlphaComponent(0.8) : whiteColor.withAlphaComponent(0.9)
-            cpuIcon.contentTintColor = whiteColor.withAlphaComponent(0.7)
-            cpuLabel.textColor = whiteColor.withAlphaComponent(0.8)
-            memoryIcon.contentTintColor = whiteColor.withAlphaComponent(0.7)
-            memoryLabel.textColor = whiteColor.withAlphaComponent(0.8)
-            aliasLabel.textColor = whiteColor.withAlphaComponent(0.9)
-            aliasBadgeView.layer?.backgroundColor = whiteColor.withAlphaComponent(0.2).cgColor
+        isRowSelected = isSelected
+        updateRowBackground()
+
+        nameLabel.textColor = labelColor
+        pathLabel.textColor = secondaryLabelColor
+        arrowIndicator.contentTintColor = secondaryLabelColor
+        linkIndicator.contentTintColor = isSelected
+            ? NSColor.secondaryLabelColor : NSColor.systemBlue
+        portLabel.textColor = isSelected
+            ? labelColor.withAlphaComponent(0.75) : secondaryLabelColor
+        cpuIcon.contentTintColor = tertiaryLabelColor
+        cpuLabel.textColor = secondaryLabelColor
+        memoryIcon.contentTintColor = tertiaryLabelColor
+        memoryLabel.textColor = secondaryLabelColor
+        aliasLabel.textColor = secondaryLabelColor
+    }
+
+    /// 选中优先于 hover；两者都是一层很淡的中性色，文字保持可读。
+    private func updateRowBackground() {
+        let color: NSColor
+        if isRowSelected {
+            color = LaunchXTheme.Color.selectionFill
+        } else if isHovered {
+            color = LaunchXTheme.Color.rowHover
         } else {
-            backgroundView.layer?.backgroundColor = NSColor.clear.cgColor
-            nameLabel.textColor = labelColor
-            pathLabel.textColor = secondaryLabelColor
-            arrowIndicator.contentTintColor = secondaryLabelColor
-            linkIndicator.contentTintColor = .systemBlue
-            portLabel.textColor = secondaryLabelColor
-            cpuIcon.contentTintColor = tertiaryLabelColor
-            cpuLabel.textColor = secondaryLabelColor
-            memoryIcon.contentTintColor = tertiaryLabelColor
-            memoryLabel.textColor = secondaryLabelColor
-            aliasLabel.textColor = secondaryLabelColor
-            aliasBadgeView.layer?.backgroundColor =
-                NSColor.systemGray.withAlphaComponent(0.25).cgColor
+            color = .clear
         }
+        backgroundView.layer?.backgroundColor = resolved(color)
+    }
+
+    private func resolved(_ color: NSColor) -> CGColor {
+        var cgColor = color.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            cgColor = color.cgColor
+        }
+        return cgColor
+    }
+
+    private func refreshAppearanceDependentColors() {
+        updateRowBackground()
+        aliasBadgeView.layer?.backgroundColor =
+            resolved(LaunchXTheme.Color.controlSurface)
+        aliasBadgeView.layer?.borderColor =
+            resolved(LaunchXTheme.Color.border)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshAppearanceDependentColors()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refreshAppearanceDependentColors()
+    }
+
+    // MARK: - Hover
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self, userInfo: nil)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard !isSectionHeader else { return }
+        isHovered = true
+        updateRowBackground()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        updateRowBackground()
     }
 
     private func configureSectionHeader(with item: SearchResult) {
+        isSectionHeader = true
+        isRowSelected = false
+        isHovered = false
         iconView.isHidden = true
         aliasBadgeView.isHidden = true
         aliasLabel.stringValue = ""
@@ -413,7 +475,8 @@ class ResultCellView: NSView {
         nameCenterYConstraint.constant = 0
 
         nameLabel.stringValue = item.name
-        nameLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        nameLabel.font = .systemFont(
+            ofSize: LaunchXTheme.Typography.sectionHeader, weight: .medium)
         nameLabel.textColor = secondaryLabelColor
     }
 }

@@ -70,35 +70,30 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                // 1. Launch at Login
-                HStack(spacing: 12) {
-                    Text("登录时打开:")
-                        .frame(width: 85, alignment: .leading)
-                    Toggle("开启", isOn: $isLaunchAtLoginEnabled)
-                        .toggleStyle(CheckboxToggleStyle())
-                        .onChange(of: isLaunchAtLoginEnabled) { _, newValue in
-                            updateLaunchAtLogin(enabled: newValue)
-                        }
-                        .onAppear {
-                            checkLaunchAtLoginStatus()
-                        }
-                    Spacer()
-                }
+            VStack(alignment: .leading, spacing: 14) {
+                SettingsCard("启动") {
+                    SettingsCardRow("登录时打开") {
+                        Toggle("开启", isOn: $isLaunchAtLoginEnabled)
+                            .toggleStyle(CheckboxToggleStyle())
+                            .onChange(of: isLaunchAtLoginEnabled) { _, newValue in
+                                updateLaunchAtLogin(enabled: newValue)
+                            }
+                            .onAppear {
+                                checkLaunchAtLoginStatus()
+                            }
+                    }
 
-                // 2. HotKey Configuration
-                HStack(spacing: 12) {
-                    Text("启动快捷键:")
-                        .frame(width: 85, alignment: .leading)
-                    HotKeyRecorderView()
-                    Spacer()
-                }
+                    SettingsCardDivider()
 
-                // 3. Hide Status Bar Icon（隐藏菜单栏图标）
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 12) {
-                        Text("菜单栏图标:")
-                            .frame(width: 85, alignment: .leading)
+                    SettingsCardRow("启动快捷键") {
+                        HotKeyRecorderView()
+                    }
+
+                    SettingsCardDivider()
+
+                    SettingsCardRow(
+                        "菜单栏图标", subtitle: "隐藏后仍可通过主面板按 ⌘, 打开设置"
+                    ) {
                         Toggle("隐藏", isOn: $hideStatusBarIcon)
                             .toggleStyle(CheckboxToggleStyle())
                             .onChange(of: hideStatusBarIcon) { _, _ in
@@ -107,120 +102,105 @@ struct GeneralSettingsView: View {
                                     name: NSNotification.Name("hideStatusBarIconDidChange"),
                                     object: nil)
                             }
-                        Spacer()
                     }
-                    // 隐藏图标后设置入口提示（主面板 ⌘, 仍可打开设置）
-                    Text("隐藏后仍可通过主面板按 ⌘, 打开设置")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding(.leading, 97)
                 }
-                .padding(.top, 4)
 
-                Divider()
-                    .padding(.vertical, 4)
+                SettingsCard("窗口") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("默认窗口模式")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
 
-                // 4. Default Window Mode
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("默认窗口模式:")
-
-                    // Visual cards (tappable, no radio buttons)
-                    HStack(spacing: 30) {
-                        VStack {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(Color(nsColor: .controlBackgroundColor))
-                                    .shadow(radius: 1)
-                                VStack(spacing: 2) {
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(Color.blue.opacity(0.8))
-                                        .frame(height: 8)  // Search bar
-                                    Spacer()
-                                }
-                                .padding(6)
-                            }
-                            .frame(width: 80, height: 60)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(
-                                        windowModeString == "simple" ? Color.blue : Color.clear,
-                                        lineWidth: 2)
-                            )
-
-                            Text("简约")
-                                .font(.caption)
-                                .foregroundColor(
-                                    windowModeString == "simple" ? .primary : .secondary)
-                        }
-                        .onTapGesture { windowModeString = "simple" }
-
-                        VStack {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(Color(nsColor: .controlBackgroundColor))
-                                    .shadow(radius: 1)
-                                VStack(spacing: 2) {
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(Color.blue.opacity(0.8))
-                                        .frame(height: 8)  // Search bar
-
-                                    // List items
-                                    ForEach(0..<3) { _ in
-                                        RoundedRectangle(cornerRadius: 1)
-                                            .fill(Color.secondary.opacity(0.2))
-                                            .frame(height: 4)
+                        // Visual cards (tappable, no radio buttons)
+                        HStack(spacing: 30) {
+                            VStack {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(Color(nsColor: .controlBackgroundColor))
+                                        .shadow(radius: 1)
+                                    VStack(spacing: 2) {
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(Color.blue.opacity(0.8))
+                                            .frame(height: 8)  // Search bar
+                                        Spacer()
                                     }
-                                    Spacer()
+                                    .padding(6)
                                 }
-                                .padding(6)
-                            }
-                            .frame(width: 80, height: 60)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(
-                                        windowModeString == "full" ? Color.blue : Color.clear,
-                                        lineWidth: 2)
-                            )
+                                .frame(width: 80, height: 60)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(
+                                            windowModeString == "simple"
+                                                ? Color.blue : Color.clear,
+                                            lineWidth: 2)
+                                )
 
-                            Text("完整")
-                                .font(.caption)
-                                .foregroundColor(windowModeString == "full" ? .primary : .secondary)
+                                Text("简约")
+                                    .font(.caption)
+                                    .foregroundColor(
+                                        windowModeString == "simple" ? .primary : .secondary)
+                            }
+                            .onTapGesture { windowModeString = "simple" }
+
+                            VStack {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(Color(nsColor: .controlBackgroundColor))
+                                        .shadow(radius: 1)
+                                    VStack(spacing: 2) {
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(Color.blue.opacity(0.8))
+                                            .frame(height: 8)  // Search bar
+
+                                        // List items
+                                        ForEach(0..<3) { _ in
+                                            RoundedRectangle(cornerRadius: 1)
+                                                .fill(Color.secondary.opacity(0.2))
+                                                .frame(height: 4)
+                                        }
+                                        Spacer()
+                                    }
+                                    .padding(6)
+                                }
+                                .frame(width: 80, height: 60)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(
+                                            windowModeString == "full" ? Color.blue : Color.clear,
+                                            lineWidth: 2)
+                                )
+
+                                Text("完整")
+                                    .font(.caption)
+                                    .foregroundColor(
+                                        windowModeString == "full" ? .primary : .secondary)
+                            }
+                            .onTapGesture { windowModeString = "full" }
                         }
-                        .onTapGesture { windowModeString = "full" }
                     }
-                    .padding(.top, 5)
+                    .padding(.vertical, 10)
+
+                    if #available(macOS 26.0, *) {
+                        SettingsCardDivider()
+                        SettingsCardRow("液态玻璃") {
+                            Toggle("开启", isOn: $enableLiquidGlass)
+                                .toggleStyle(CheckboxToggleStyle())
+                                .onChange(of: enableLiquidGlass) { _, _ in
+                                    NotificationCenter.default.post(
+                                        name: NSNotification.Name("enableLiquidGlassDidChange"),
+                                        object: nil)
+                                }
+                        }
+                    }
                 }
 
-                if #available(macOS 26.0, *) {
-                    HStack(spacing: 12) {
-                        Text("液态玻璃:")
-                            .frame(width: 85, alignment: .leading)
-                        Toggle("开启", isOn: $enableLiquidGlass)
-                            .toggleStyle(CheckboxToggleStyle())
-                            .onChange(of: enableLiquidGlass) { _, _ in
-                                NotificationCenter.default.post(
-                                    name: NSNotification.Name("enableLiquidGlassDidChange"),
-                                    object: nil)
-                            }
-                        Spacer()
-                    }
-                    .padding(.top, 4)
+                SettingsCard("键盘映射") {
+                    KeyRemapSettingsView()
                 }
-
-                // MARK: - Keyboard Remapping
-                Divider()
-                    .padding(.vertical, 4)
-
-                KeyRemapSettingsView()
-
-                Divider()
-                    .padding(.vertical, 4)
 
                 PermissionSettingsView()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .padding(.bottom, 20)
+            .padding(16)
         }
     }
 
@@ -539,9 +519,9 @@ struct PerformanceSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 14) {
                 // 磁盘写入统计
-                GroupBox(label: Text("磁盘写入统计").font(.headline)) {
+                SettingsCard("磁盘写入统计") {
                     VStack(alignment: .leading, spacing: 12) {
                         if let stats = statistics {
                             // 健康度评分
@@ -605,11 +585,11 @@ struct PerformanceSettingsView: View {
                                 .foregroundColor(.secondary)
                         }
                     }
-                    .padding()
+                    .padding(.vertical, 10)
                 }
 
                 // 优化开关
-                GroupBox(label: Text("优化选项").font(.headline)) {
+                SettingsCard("优化选项") {
                     VStack(alignment: .leading, spacing: 12) {
                         Toggle("剪贴板防抖动保存", isOn: Binding(
                             get: { settings.debounceClipboardSaveEnabled },
@@ -665,10 +645,10 @@ struct PerformanceSettingsView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                    .padding()
+                    .padding(.vertical, 10)
                 }
             }
-            .padding()
+            .padding(16)
         }
         .onAppear {
             refreshStatistics()
@@ -733,46 +713,38 @@ struct KeyRemapSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Text("键盘映射:")
-                    .frame(width: 85, alignment: .leading)
-
-                if hasAccessibilityPermission {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 16) {
-                            Toggle("Hyper (右⌘)", isOn: $hyperKey)
-                                .toggleStyle(CheckboxToggleStyle())
-                                .onChange(of: hyperKey) { _, newValue in
-                                    KeyRemapService.shared.hyperKeyEnabled = newValue
-                                }
-
-                            Toggle("引号互换", isOn: $quoteSwap)
-                                .toggleStyle(CheckboxToggleStyle())
-                                .onChange(of: quoteSwap) { _, newValue in
-                                    KeyRemapService.shared.quoteSwapEnabled = newValue
-                                }
-
-                            Spacer()
+            if hasAccessibilityPermission {
+                HStack(spacing: 16) {
+                    Toggle("Hyper (右⌘)", isOn: $hyperKey)
+                        .toggleStyle(CheckboxToggleStyle())
+                        .onChange(of: hyperKey) { _, newValue in
+                            KeyRemapService.shared.hyperKeyEnabled = newValue
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    HStack(spacing: 4) {
-                        Text("键盘映射需要")
-                            .foregroundColor(.secondary)
-                            .font(.system(size: 11))
-                        Button("辅助功能权限") {
-                            openAccessibilityPreferences()
+
+                    Toggle("引号互换", isOn: $quoteSwap)
+                        .toggleStyle(CheckboxToggleStyle())
+                        .onChange(of: quoteSwap) { _, newValue in
+                            KeyRemapService.shared.quoteSwapEnabled = newValue
                         }
+
+                    Spacer()
+                }
+            } else {
+                HStack(spacing: 4) {
+                    Text("键盘映射需要")
+                        .foregroundColor(.secondary)
                         .font(.system(size: 11))
-                        .buttonStyle(.plain)
-                        .foregroundColor(.accentColor)
-                        .underline()
+                    Button("辅助功能权限") {
+                        openAccessibilityPreferences()
                     }
+                    .font(.system(size: 11))
+                    .buttonStyle(.plain)
+                    .foregroundColor(.accentColor)
+                    .underline()
                 }
             }
         }
+        .padding(.vertical, 9)
         .onAppear {
             hasAccessibilityPermission = KeyRemapService.shared.hasAccessibilityPermission
 

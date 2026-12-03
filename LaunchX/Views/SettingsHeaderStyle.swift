@@ -13,19 +13,19 @@ enum SettingsHeaderStyle {
     static let iconTitleSpacing: CGFloat = 12
 
     /// 标题字体
-    static let titleFont: Font = .title2
+    static let titleFont: Font = .title3
 
     /// 标题字重
-    static let titleFontWeight: Font.Weight = .bold
+    static let titleFontWeight: Font.Weight = .semibold
 
     /// 水平内边距
     static let horizontalPadding: CGFloat = 20
 
     /// 顶部内边距
-    static let topPadding: CGFloat = 20
+    static let topPadding: CGFloat = 16
 
     /// 底部内边距
-    static let bottomPadding: CGFloat = 16
+    static let bottomPadding: CGFloat = 12
 }
 
 /// 扩展设置页顶部的图标，与侧边栏 `ExtensionSidebarItem` 的图标保持一致：

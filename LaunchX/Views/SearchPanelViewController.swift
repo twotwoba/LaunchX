@@ -36,8 +36,7 @@ class SearchPanelViewController: NSViewController {
     let noResultsLabel = NSTextField(labelWithString: "No results found.")
 
     // 底部快捷键提示栏
-    let shortcutHintView = NSView()
-    let shortcutHintLabel = NSTextField(labelWithString: "")
+    let shortcutHintView = SearchHintBar()
 
     // IDE 项目模式 UI
     let ideTagView = NSView()
@@ -230,7 +229,7 @@ class SearchPanelViewController: NSViewController {
     func setPlaceholder(_ text: String) {
         let attributes: [NSAttributedString.Key: Any] = [
             .foregroundColor: NSColor.secondaryLabelColor,
-            .font: NSFont.systemFont(ofSize: 22, weight: .regular),
+            .font: NSFont.systemFont(ofSize: LaunchXTheme.Typography.searchField, weight: .regular),
         ]
         searchField.placeholderAttributedString = NSAttributedString(
             string: text, attributes: attributes)
@@ -250,12 +249,12 @@ class SearchPanelViewController: NSViewController {
         // 1. 阴影层 - 用于显示外部阴影
         let shadowLayer = CALayer()
         shadowLayer.backgroundColor = NSColor.clear.cgColor
-        shadowLayer.cornerRadius = 28
+        shadowLayer.cornerRadius = LaunchXTheme.Radius.panel
         shadowLayer.cornerCurve = .continuous
         shadowLayer.shadowColor = NSColor.black.cgColor
-        shadowLayer.shadowOpacity = 0.35
-        shadowLayer.shadowOffset = CGSize(width: 0, height: -12)
-        shadowLayer.shadowRadius = 32
+        shadowLayer.shadowOpacity = 0.28
+        shadowLayer.shadowOffset = CGSize(width: 0, height: -14)
+        shadowLayer.shadowRadius = 34
         containerView.layer?.addSublayer(shadowLayer)
         containerView.layer?.setValue(shadowLayer, forKey: "shadowLayer")
 
@@ -263,7 +262,7 @@ class SearchPanelViewController: NSViewController {
         // 所有的搜索框、列表等都放在这个层，背景切换时不影响内容
         let contentWrapper = NSView()
         contentWrapper.wantsLayer = true
-        contentWrapper.layer?.cornerRadius = 28
+        contentWrapper.layer?.cornerRadius = LaunchXTheme.Radius.panel
         contentWrapper.layer?.cornerCurve = .continuous
         contentWrapper.layer?.masksToBounds = true
         contentWrapper.translatesAutoresizingMaskIntoConstraints = false
@@ -291,7 +290,7 @@ class SearchPanelViewController: NSViewController {
         vev.blendingMode = .behindWindow
         vev.state = .active
         vev.wantsLayer = true
-        vev.layer?.cornerRadius = 28
+        vev.layer?.cornerRadius = LaunchXTheme.Radius.panel
         vev.layer?.cornerCurve = .continuous
         vev.layer?.masksToBounds = true
         vev.layer?.borderWidth = 0
@@ -305,7 +304,7 @@ class SearchPanelViewController: NSViewController {
             gev.style = .clear
             gev.tintColor = NSColor(named: "PanelBackgroundColor")
             gev.wantsLayer = true
-            gev.layer?.cornerRadius = 28
+            gev.layer?.cornerRadius = LaunchXTheme.Radius.panel
             gev.layer?.cornerCurve = .continuous
             gev.layer?.masksToBounds = true
             gev.layer?.borderWidth = 0

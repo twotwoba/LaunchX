@@ -39,7 +39,8 @@ extension SearchPanelViewController {
         searchField.isBordered = false
         searchField.backgroundColor = .clear
         searchField.focusRingType = .none
-        searchField.font = .systemFont(ofSize: 22, weight: .regular)
+        searchField.font = .systemFont(
+            ofSize: LaunchXTheme.Typography.searchField, weight: .regular)
         searchField.delegate = self
         searchField.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(searchField)
@@ -69,6 +70,7 @@ extension SearchPanelViewController {
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
+        scrollView.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.isHidden = true
         contentView.addSubview(scrollView)

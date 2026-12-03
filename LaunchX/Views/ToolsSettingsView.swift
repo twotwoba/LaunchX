@@ -23,8 +23,10 @@ struct ToolsSettingsView: View {
                         .textFieldStyle(.plain)
                 }
                 .padding(6)
-                .background(Color(nsColor: .controlBackgroundColor))
-                .cornerRadius(6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color(nsColor: LaunchXTheme.Color.controlSurface))
+                )
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -50,7 +52,7 @@ struct ToolsSettingsView: View {
             .foregroundColor(.secondary)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+            .background(Color(nsColor: LaunchXTheme.Color.cardFill))
 
             Divider()
 

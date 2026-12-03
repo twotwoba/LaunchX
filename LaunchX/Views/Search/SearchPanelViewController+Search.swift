@@ -496,38 +496,23 @@ extension SearchPanelViewController {
 
     /// 更新底部快捷键提示
     func setupGlobalShortcutHint() {
-        shortcutHintView.wantsLayer = true
-        shortcutHintView.layer?.cornerRadius = 6
-        shortcutHintView.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.2).cgColor
         shortcutHintView.translatesAutoresizingMaskIntoConstraints = false
         shortcutHintView.isHidden = true
         contentView.addSubview(shortcutHintView)
-
-        shortcutHintLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        shortcutHintLabel.textColor = .secondaryLabelColor
-        shortcutHintLabel.stringValue = "⌘K 快捷操作"
-        shortcutHintLabel.translatesAutoresizingMaskIntoConstraints = false
-        shortcutHintView.addSubview(shortcutHintLabel)
 
         NSLayoutConstraint.activate([
             shortcutHintView.trailingAnchor.constraint(
                 equalTo: contentView.trailingAnchor, constant: -16),
             shortcutHintView.bottomAnchor.constraint(
                 equalTo: contentView.bottomAnchor, constant: -12),
-            shortcutHintView.heightAnchor.constraint(equalToConstant: 22),
-
-            shortcutHintLabel.leadingAnchor.constraint(
-                equalTo: shortcutHintView.leadingAnchor, constant: 8),
-            shortcutHintLabel.trailingAnchor.constraint(
-                equalTo: shortcutHintView.trailingAnchor, constant: -8),
-            shortcutHintLabel.centerYAnchor.constraint(equalTo: shortcutHintView.centerYAnchor),
+            shortcutHintView.heightAnchor.constraint(equalToConstant: 20),
         ])
     }
 
     func updateShortcutHint() {
         // 内联预览(汇率换算/计算器)激活时,右下角提示回车复制结果(样式与 ⌘K 提示一致)
         if currencyConversion != nil || calculatorResult != nil {
-            shortcutHintLabel.stringValue = "⏎ 复制"
+            shortcutHintView.setHint(key: "⏎", text: "复制")
             shortcutHintView.isHidden = false
             return
         }
@@ -560,7 +545,7 @@ extension SearchPanelViewController {
         }
 
         if supportsQuickActions {
-            shortcutHintLabel.stringValue = "⌘K  快捷操作"
+            shortcutHintView.setHint(key: "⌘K", text: "快捷操作")
             shortcutHintView.isHidden = false
         } else {
             shortcutHintView.isHidden = true

@@ -762,8 +762,10 @@ struct AppExclusionsSettingsView: View {
                 }
             }
             .padding(8)
-            .background(Color(nsColor: .controlBackgroundColor))
-            .cornerRadius(8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(nsColor: LaunchXTheme.Color.cardFill))
+            )
 
             // APP 列表
             ScrollView {
@@ -807,8 +809,10 @@ struct AppExclusionsSettingsView: View {
                 }
             }
             .scrollIndicators(.hidden)
-            .background(Color(nsColor: .controlBackgroundColor))
-            .cornerRadius(8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(nsColor: LaunchXTheme.Color.cardFill))
+            )
 
             // 提示
             HStack {

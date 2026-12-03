@@ -50,12 +50,14 @@ struct PermissionSettingsView: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .cornerRadius(8)
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(nsColor: LaunchXTheme.Color.cardFill))
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.secondary.opacity(0.1), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color(nsColor: LaunchXTheme.Color.cardStroke), lineWidth: 1)
         )
         .onAppear {
             permissionService.checkAllPermissions()
@@ -88,8 +90,10 @@ struct PermissionBadge: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color(nsColor: .windowBackgroundColor))
-            .cornerRadius(6)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color(nsColor: LaunchXTheme.Color.controlSurface))
+            )
         }
         .buttonStyle(.plain)
         .help(isGranted ? "已授权 - 点击打开系统设置" : "点击授权")
