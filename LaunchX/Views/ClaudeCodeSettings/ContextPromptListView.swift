@@ -194,40 +194,55 @@ struct ContextPromptRowView: View {
 
             Spacer()
 
-            // 操作按钮
-            if !isActive {
-                Button(action: onActivate) {
-                    Text("启用")
-                        .font(.system(size: 12))
+            // 操作按钮：固定槽位，缺省按钮用占位补齐，保证各行左对齐不抖动
+            HStack(spacing: 10) {
+                Group {
+                    if isActive {
+                        Color.clear
+                    } else {
+                        Button(action: onActivate) {
+                            Text("启用")
+                                .font(.system(size: 12))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-            }
+                .frame(width: 52)
 
-            Button(action: onEdit) {
-                Image(systemName: "pencil")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(.secondary)
-            .help("编辑")
-
-            Button(action: onDuplicate) {
-                Image(systemName: "doc.on.doc")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(.secondary)
-            .help("复制")
-
-            if canDelete {
-                Button(action: onDelete) {
-                    Image(systemName: "trash")
+                Button(action: onEdit) {
+                    Image(systemName: "pencil")
                         .font(.system(size: 12))
+                        .frame(width: 14, height: 14)
                 }
                 .buttonStyle(.plain)
-                .foregroundColor(.red.opacity(0.7))
-                .help("删除")
+                .foregroundColor(.secondary)
+                .help("编辑")
+
+                Button(action: onDuplicate) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 12))
+                        .frame(width: 14, height: 14)
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(.secondary)
+                .help("复制")
+
+                Group {
+                    if canDelete {
+                        Button(action: onDelete) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 12))
+                                .frame(width: 14, height: 14)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(.red.opacity(0.7))
+                        .help("删除")
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 14, height: 14)
             }
         }
         .padding(.horizontal, 12)
