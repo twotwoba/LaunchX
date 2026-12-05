@@ -75,6 +75,14 @@ extension SearchPanelViewController {
         scrollView.isHidden = true
         contentView.addSubview(scrollView)
 
+        // 滚动时鼠标不动，tracking area 不会触发 enter/exit，需要手动同步行 hover
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleResultScroll),
+            name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView)
+
         // No results label
         noResultsLabel.textColor = .secondaryLabelColor
         noResultsLabel.alignment = .center

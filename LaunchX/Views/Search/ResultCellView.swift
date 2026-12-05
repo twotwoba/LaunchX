@@ -288,6 +288,9 @@ class ResultCellView: NSView {
 
         // ---- 选中样式 ----
         applySelectionStyle(isSelected: isSelected, isReminder: isReminder)
+
+        // cell 被复用/滚动后 mouseExited 可能没有送达，按当前光标位置重算 hover，避免高亮残留
+        syncHoverWithCursor()
     }
 
     // MARK: - Private helpers
@@ -452,14 +455,34 @@ class ResultCellView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard !isSectionHeader else { return }
-        isHovered = true
-        updateRowBackground()
+        syncHoverWithCursor()
     }
 
     override func mouseExited(with event: NSEvent) {
         isHovered = false
         updateRowBackground()
+    }
+
+    /// 按当前光标位置重算 hover 状态。
+    /// 滚动时鼠标不动，AppKit 不会给滑走的 cell 补发 mouseExited；
+    /// 复用 cell 时也会带着旧的 isHovered，导致多行同时高亮。
+    func syncHoverWithCursor() {
+        guard !isSectionHeader, let window, window.isKeyWindow else {
+            if isHovered {
+                isHovered = false
+                updateRowBackground()
+            }
+            return
+        }
+
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        // visibleRect 已按滚动裁剪，部分露出时不视为 hover
+        let hovered = visibleRect.contains(point)
+
+        if hovered != isHovered {
+            isHovered = hovered
+            updateRowBackground()
+        }
     }
 
     private func configureSectionHeader(with item: SearchResult) {

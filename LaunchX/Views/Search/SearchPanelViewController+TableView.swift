@@ -69,4 +69,16 @@ extension SearchPanelViewController: NSTableViewDelegate {
         }
         return rowHeight
     }
+
+    // MARK: - Scroll
+
+    /// 滚动时按光标位置刷新可见行的 hover，清掉滑走行的残留高亮
+    @objc func handleResultScroll() {
+        let rows = tableView.rows(in: tableView.visibleRect)
+        guard rows.location != NSNotFound else { return }
+        for row in rows.location..<(rows.location + rows.length) {
+            let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
+            (cell as? ResultCellView)?.syncHoverWithCursor()
+        }
+    }
 }
