@@ -141,6 +141,16 @@ extension HotKeyService {
             }
         }
 
+        // 检查与贴图快捷键的冲突
+        if excludeType != "pin" {
+            let clipboardSettings = ClipboardSettings.load()
+            if clipboardSettings.pinHotKeyCode == keyCode
+                && clipboardSettings.pinHotKeyModifiers == modifiers
+            {
+                return "贴图"
+            }
+        }
+
         // 检查与选词翻译快捷键的冲突
         if excludeType != "translateSelection" {
             let translateSettings = AITranslateSettings.load()

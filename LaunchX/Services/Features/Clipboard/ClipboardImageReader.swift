@@ -1,0 +1,90 @@
+import AppKit
+
+/// 从剪贴板或图片文件读取图片，并统一转换为 PNG 数据。
+/// 剪贴板监控与「贴图」共用这一套格式探测规则，避免两处逻辑漂移。
+enum ClipboardImageReader {
+
+    /// 视为图片的本地文件扩展名（Finder 里复制图片文件时的场景）。
+    static let imageFileExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "bmp", "tiff", "tif", "heic", "webp",
+    ]
+
+    private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+
+    /// 按 png → tiff → jpeg → heic → NSImage → 类型名兜底的顺序读取，返回 PNG 数据。
+    static func pngData(from pasteboard: NSPasteboard) -> Data? {
+        if let data = pasteboard.data(forType: .png) {
+            print("[ClipboardImageReader] Found PNG data")
+            return data
+        }
+
+        let knownTypes: [NSPasteboard.PasteboardType] = [
+            .tiff,
+            NSPasteboard.PasteboardType("public.jpeg"),
+            NSPasteboard.PasteboardType("public.heic"),
+        ]
+        for type in knownTypes {
+            if let data = pasteboard.data(forType: type),
+                let pngData = pngData(fromImageData: data)
+            {
+                print("[ClipboardImageReader] Found image data for type: \(type.rawValue)")
+                return pngData
+            }
+        }
+
+        if let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil)
+            as? [NSImage],
+            let image = images.first,
+            let pngData = pngData(from: image)
+        {
+            print("[ClipboardImageReader] Found image via NSImage class")
+            return pngData
+        }
+
+        for type in pasteboard.types ?? [] {
+            let typeString = type.rawValue.lowercased()
+            guard
+                typeString.contains("image") || typeString.contains("png")
+                    || typeString.contains("tiff") || typeString.contains("jpeg")
+                    || typeString.contains("jpg") || typeString.contains("heic")
+            else { continue }
+
+            if let data = pasteboard.data(forType: type),
+                let pngData = pngData(fromImageData: data)
+            {
+                print("[ClipboardImageReader] Found image data for type: \(type.rawValue)")
+                return pngData
+            }
+        }
+
+        return nil
+    }
+
+    /// 读取本地图片文件（扩展名需在白名单内），统一转成 PNG。
+    static func pngData(fromImageFile url: URL) -> Data? {
+        guard imageFileExtensions.contains(url.pathExtension.lowercased()),
+            let data = try? Data(contentsOf: url),
+            let image = NSImage(data: data)
+        else { return nil }
+        return pngData(from: image)
+    }
+
+    /// NSImage → PNG；无位图表示时返回 nil。
+    static func pngData(from image: NSImage) -> Data? {
+        guard let tiffData = image.tiffRepresentation,
+            let bitmap = NSBitmapImageRep(data: tiffData)
+        else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
+    }
+
+    /// 任意图片数据 → PNG；本身就是 PNG 时原样返回。
+    static func pngData(fromImageData data: Data) -> Data? {
+        if isPNG(data) { return data }
+        guard let image = NSImage(data: data) else { return nil }
+        return pngData(from: image)
+    }
+
+    static func isPNG(_ data: Data) -> Bool {
+        data.starts(with: pngSignature)
+    }
+}

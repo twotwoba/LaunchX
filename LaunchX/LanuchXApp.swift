@@ -416,6 +416,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             ClipboardPanelManager.shared.pasteSelectedAsPlainText()
         }
 
+        // 设置贴图快捷键回调：把当前系统剪贴板里的图片贴到屏幕上
+        HotKeyService.shared.onPinHotKeyPressed = {
+            DispatchQueue.main.async {
+                PinImageManager.shared.pinFromGeneralPasteboard()
+            }
+        }
+
         // 设置 Claude Code 快捷键回调
         HotKeyService.shared.onClaudeCodeHotKeyPressed = {
             let settings = ClaudeCodeSwitcherSettings.load()
@@ -466,6 +473,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 加载剪贴板快捷键
         HotKeyService.shared.loadClipboardHotKey()
         HotKeyService.shared.loadPlainTextPasteHotKey()
+        HotKeyService.shared.loadPinHotKey()
 
         // 加载翻译快捷键
         HotKeyService.shared.loadTranslateHotKeys()
@@ -603,6 +611,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(openItem)
 
+        let closePinsItem = NSMenuItem(
+            title: "关闭所有贴图", action: #selector(closeAllPins), keyEquivalent: "")
+        closePinsItem.target = self
+        closePinsItem.isEnabled = true
+        menu.addItem(closePinsItem)
+
         menu.addItem(NSMenuItem.separator())
 
         let settingsItem = NSMenuItem(
@@ -641,6 +655,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func togglePanel() {
         print("LaunchX: togglePanel called via menubar")
         PanelManager.shared.togglePanel()
+    }
+
+    @objc func closeAllPins() {
+        PinImageManager.shared.closeAll()
     }
 
     @objc func handleQuitMenuClick() {

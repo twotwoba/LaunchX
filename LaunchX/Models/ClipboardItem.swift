@@ -325,6 +325,9 @@ struct ClipboardSettings: Codable {
     var hotKeyModifiers: UInt32
     var plainTextHotKeyCode: UInt32
     var plainTextHotKeyModifiers: UInt32
+    // 可选类型：旧版本的设置 JSON 没有这两个字段，保持可解码
+    var pinHotKeyCode: UInt32?
+    var pinHotKeyModifiers: UInt32?
     var clickMode: ClipboardClickMode
     var historyLimit: ClipboardHistoryLimit
     var retentionDays: ClipboardRetentionDays
@@ -342,6 +345,8 @@ struct ClipboardSettings: Codable {
         hotKeyModifiers: 0,
         plainTextHotKeyCode: 0,
         plainTextHotKeyModifiers: 0,
+        pinHotKeyCode: nil,
+        pinHotKeyModifiers: nil,
         clickMode: .doubleClick,
         historyLimit: .limit200,
         retentionDays: .days30,

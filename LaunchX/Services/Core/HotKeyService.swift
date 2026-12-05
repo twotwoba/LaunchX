@@ -202,6 +202,15 @@ class HotKeyService: ObservableObject {
     /// 纯文本粘贴快捷键 ID
     let plainTextPasteHotKeyId: UInt32 = 5
 
+    // MARK: - 贴图快捷键
+
+    /// 贴图快捷键触发回调
+    var onPinHotKeyPressed: (() -> Void)?
+    /// 贴图快捷键引用
+    var pinHotKeyRef: EventHotKeyRef?
+    /// 贴图快捷键 ID
+    let pinHotKeyId: UInt32 = 10
+
     // MARK: - AI 翻译快捷键
 
     /// 选词翻译快捷键触发回调
@@ -275,6 +284,7 @@ class HotKeyService: ObservableObject {
             self.load2FAHotKey()
             self.loadClipboardHotKey()
             self.loadPlainTextPasteHotKey()
+            self.loadPinHotKey()
             self.loadTranslateHotKeys()
             self.loadClaudeCodeHotKey()
         }
@@ -334,6 +344,14 @@ class HotKeyService: ObservableObject {
             if hotKeyID.id == plainTextPasteHotKeyId {
                 DispatchQueue.main.async { [weak self] in
                     self?.onPlainTextPasteHotKeyPressed?()
+                }
+                return noErr
+            }
+
+            // 检查是否为贴图快捷键
+            if hotKeyID.id == pinHotKeyId {
+                DispatchQueue.main.async { [weak self] in
+                    self?.onPinHotKeyPressed?()
                 }
                 return noErr
             }

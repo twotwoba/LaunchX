@@ -11,6 +11,7 @@ protocol ClipboardSearchFieldNavigationDelegate: AnyObject {
     func searchFieldDidPressEscape()
     func searchFieldDidPressControlN()
     func searchFieldDidPressControlP()
+    func searchFieldDidPressPinSelected()
     func searchFieldDidSelectFilter(at index: Int)
 }
 
@@ -37,6 +38,12 @@ class ClipboardSearchField: NSTextField {
         // Ctrl+N: 向下移动
         if event.keyCode == 45 && flags.contains(.control) {
             navigationDelegate?.searchFieldDidPressControlN()
+            return true
+        }
+
+        // ⌘+P: 贴图
+        if event.keyCode == 35 && flags.contains(.command) {
+            navigationDelegate?.searchFieldDidPressPinSelected()
             return true
         }
 
@@ -80,6 +87,7 @@ class ClipboardPanelViewController: NSViewController {
     var selectedFilter: ClipboardContentType? = nil
     var selectedIndices: Set<Int> = []
     var clickMode: ClipboardClickMode = .doubleClick
+    var contextMenuRow: Int = -1
 
     // MARK: - 常量
 
@@ -307,6 +315,11 @@ class ClipboardPanelViewController: NSViewController {
         tableView.target = self
         tableView.backgroundColor = .clear
         tableView.usesAutomaticRowHeights = false
+
+        // 行右键菜单（内容在 menuNeedsUpdate 中按当前行生成）
+        let contextMenu = NSMenu()
+        contextMenu.delegate = self
+        tableView.menu = contextMenu
 
         // 添加列（自动调整宽度）
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("ClipboardColumn"))
@@ -556,6 +569,12 @@ class ClipboardPanelViewController: NSViewController {
         // Escape: 关闭面板
         if event.keyCode == 53 {
             ClipboardPanelManager.shared.forceHidePanel()
+            return
+        }
+
+        // ⌘+P: 贴图
+        if event.keyCode == 35 && flags.contains(.command) {
+            pinSelectedItems()
             return
         }
 

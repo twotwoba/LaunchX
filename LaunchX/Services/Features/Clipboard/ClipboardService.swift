@@ -177,28 +177,19 @@ final class ClipboardService: ObservableObject {
             !fileURLs.isEmpty
         {
             // 检查是否是单个图片文件（微信等应用复制图片时会以文件形式放入剪贴板）
-            let imageExtensions = [
-                "png", "jpg", "jpeg", "gif", "bmp", "tiff", "tif", "heic", "webp",
-            ]
             if fileURLs.count == 1,
                 let fileURL = fileURLs.first,
-                imageExtensions.contains(fileURL.pathExtension.lowercased()),
-                let imageData = try? Data(contentsOf: fileURL),
-                let image = NSImage(data: imageData)
+                ClipboardImageReader.imageFileExtensions.contains(
+                    fileURL.pathExtension.lowercased()),
+                let pngData = ClipboardImageReader.pngData(fromImageFile: fileURL)
             {
                 print("[ClipboardService] Found image file from clipboard: \(fileURL.path)")
-                // 转换为 PNG 格式存储
-                if let tiffData = image.tiffRepresentation,
-                    let bitmap = NSBitmapImageRep(data: tiffData),
-                    let pngData = bitmap.representation(using: .png, properties: [:])
-                {
-                    return ClipboardItem(
-                        contentType: .image,
-                        imageData: pngData,
-                        sourceAppBundleId: appInfo.bundleId,
-                        sourceAppName: appInfo.name
-                    )
-                }
+                return ClipboardItem(
+                    contentType: .image,
+                    imageData: pngData,
+                    sourceAppBundleId: appInfo.bundleId,
+                    sourceAppName: appInfo.name
+                )
             }
 
             // 复制文件（文档等）已不再记录：这是低频操作，记录意义不大且占用性能/存储。
@@ -207,79 +198,7 @@ final class ClipboardService: ObservableObject {
         }
 
         // 2. 检查图片（支持多种图片格式）
-        // 尝试从多种常见的图片类型中读取
-        var imageData: Data? = nil
-
-        // 首先尝试直接读取常见的图片格式
-        if let data = pasteboard.data(forType: .png) {
-            print("[ClipboardService] Found PNG data")
-            imageData = data
-        } else if let data = pasteboard.data(forType: .tiff) {
-            print("[ClipboardService] Found TIFF data")
-            imageData = data
-        } else if let data = pasteboard.data(forType: NSPasteboard.PasteboardType("public.jpeg")) {
-            print("[ClipboardService] Found JPEG data")
-            imageData = data
-        } else if let data = pasteboard.data(forType: NSPasteboard.PasteboardType("public.heic")) {
-            print("[ClipboardService] Found HEIC data")
-            imageData = data
-        }
-
-        // 如果没有找到标准格式，尝试使用 NSImage 类从剪贴板读取图片
-        // 这可以处理更多的图片格式，包括某些应用特殊的剪贴板格式
-        if imageData == nil {
-            if let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil)
-                as? [NSImage],
-                let image = images.first
-            {
-                print("[ClipboardService] Found image via NSImage class")
-                if let tiffData = image.tiffRepresentation,
-                    let bitmap = NSBitmapImageRep(data: tiffData),
-                    let pngData = bitmap.representation(using: .png, properties: [:])
-                {
-                    imageData = pngData
-                }
-            }
-        }
-
-        // 最后尝试检查是否有任何图片相关的类型
-        if imageData == nil {
-            for type in types {
-                let typeString = type.rawValue.lowercased()
-                if typeString.contains("image") || typeString.contains("png")
-                    || typeString.contains("tiff") || typeString.contains("jpeg")
-                    || typeString.contains("jpg") || typeString.contains("heic")
-                {
-                    if let data = pasteboard.data(forType: type) {
-                        print("[ClipboardService] Found image data for type: \(type.rawValue)")
-                        // 尝试用 NSImage 解析
-                        if let image = NSImage(data: data),
-                            let tiffData = image.tiffRepresentation,
-                            let bitmap = NSBitmapImageRep(data: tiffData),
-                            let pngData = bitmap.representation(using: .png, properties: [:])
-                        {
-                            imageData = pngData
-                            break
-                        }
-                    }
-                }
-            }
-        }
-
-        if let imageData = imageData {
-            // 转换为 PNG 存储
-            var pngData = imageData
-            // 如果不是 PNG 格式，转换为 PNG
-            if pasteboard.data(forType: .png) == nil {
-                if let image = NSImage(data: imageData),
-                    let tiffData = image.tiffRepresentation,
-                    let bitmap = NSBitmapImageRep(data: tiffData),
-                    let png = bitmap.representation(using: .png, properties: [:])
-                {
-                    pngData = png
-                }
-            }
-
+        if let pngData = ClipboardImageReader.pngData(from: pasteboard) {
             print("[ClipboardService] Successfully parsed image, size: \(pngData.count) bytes")
 
             return ClipboardItem(

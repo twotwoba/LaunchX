@@ -81,6 +81,10 @@ extension ClipboardPanelViewController: ClipboardSearchFieldNavigationDelegate {
         ClipboardPanelManager.shared.forceHidePanel()
     }
 
+    func searchFieldDidPressPinSelected() {
+        pinSelectedItems()
+    }
+
     func searchFieldDidSelectFilter(at index: Int) {
         let targetTag = index == 0 ? -1 : index - 1
         if let item = filterMenu.items.first(where: { $0.tag == targetTag }) {

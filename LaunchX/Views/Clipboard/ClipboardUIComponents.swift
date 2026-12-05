@@ -548,6 +548,10 @@ class ShortcutHintView: NSView {
         let plainTextHint = createHintGroup(text: "纯文本", keys: ["⌘", "↵"])
         stackView.addArrangedSubview(plainTextHint)
 
+        // 贴图: ⌘ P
+        let pinHint = createHintGroup(text: "贴图", keys: ["⌘", "P"])
+        stackView.addArrangedSubview(pinHint)
+
         NSLayoutConstraint.activate([
             stackView.topAnchor.constraint(equalTo: topAnchor),
             stackView.bottomAnchor.constraint(equalTo: bottomAnchor),

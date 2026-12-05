@@ -412,6 +412,50 @@ extension HotKeyService {
         }
     }
 
+    // MARK: - 贴图快捷键
+
+    /// 注册贴图快捷键
+    func registerPinHotKey(keyCode: UInt32, modifiers: UInt32) {
+        unregisterPinHotKey()
+        guard keyCode != 0 else { return }
+
+        let hotKeyID = EventHotKeyID(signature: hotKeySignature, id: pinHotKeyId)
+        var hotKeyRef: EventHotKeyRef?
+
+        let status = RegisterEventHotKey(
+            keyCode,
+            modifiers,
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef
+        )
+
+        if status == noErr {
+            pinHotKeyRef = hotKeyRef
+            print("HotKeyService: Registered Pin HotKey (Code: \(keyCode), Mods: \(modifiers))")
+        } else {
+            print("HotKeyService: Failed to register pin hotkey. Status: \(status)")
+        }
+    }
+
+    /// 注销贴图快捷键
+    func unregisterPinHotKey() {
+        if let ref = pinHotKeyRef {
+            UnregisterEventHotKey(ref)
+            pinHotKeyRef = nil
+            print("HotKeyService: Unregistered Pin HotKey")
+        }
+    }
+
+    /// 加载贴图快捷键设置
+    func loadPinHotKey() {
+        let settings = ClipboardSettings.load()
+        guard let keyCode = settings.pinHotKeyCode, keyCode != 0 else { return }
+        registerPinHotKey(
+            keyCode: keyCode, modifiers: settings.pinHotKeyModifiers ?? 0)
+    }
+
     // MARK: - AI 翻译快捷键方法
 
     /// 注册选词翻译快捷键

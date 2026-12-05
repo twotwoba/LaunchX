@@ -7,6 +7,7 @@ struct ClipboardSettingsView: View {
     @State private var settings = ClipboardSettings.load()
     @State private var showHotKeyPopover = false
     @State private var showPlainTextHotKeyPopover = false
+    @State private var showPinHotKeyPopover = false
     @State private var ignoredApps: [IgnoredAppInfo] = []
     @State private var showAppPicker = false
     @State private var itemCount: Int = 0
@@ -74,6 +75,31 @@ struct ClipboardSettingsView: View {
                             HotKeyService.shared.registerPlainTextPasteHotKey(
                                 keyCode: settings.plainTextHotKeyCode,
                                 modifiers: settings.plainTextHotKeyModifiers
+                            )
+                        }
+                        Spacer()
+                    }
+
+                    HStack {
+                        Text("贴图快捷键:")
+                            .frame(width: labelWidth, alignment: .trailing)
+                        ClipboardHotKeyButton(
+                            keyCode: Binding(
+                                get: { settings.pinHotKeyCode ?? 0 },
+                                set: { settings.pinHotKeyCode = $0 }
+                            ),
+                            modifiers: Binding(
+                                get: { settings.pinHotKeyModifiers ?? 0 },
+                                set: { settings.pinHotKeyModifiers = $0 }
+                            ),
+                            showPopover: $showPinHotKeyPopover,
+                            hotKeyType: "pin"
+                        ) {
+                            settings.save()
+                            guard let keyCode = settings.pinHotKeyCode else { return }
+                            HotKeyService.shared.registerPinHotKey(
+                                keyCode: keyCode,
+                                modifiers: settings.pinHotKeyModifiers ?? 0
                             )
                         }
                         Spacer()
@@ -391,11 +417,7 @@ struct ClipboardHotKeyRecorderPopover: View {
                         keyCode = 0
                         modifiers = 0
                         onSave()
-                        if hotKeyType == "clipboard" {
-                            HotKeyService.shared.unregisterClipboardHotKey()
-                        } else {
-                            HotKeyService.shared.unregisterPlainTextPasteHotKey()
-                        }
+                        unregisterCurrentHotKey()
                         isPresented = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -435,11 +457,7 @@ struct ClipboardHotKeyRecorderPopover: View {
                 keyCode = 0
                 modifiers = 0
                 onSave()
-                if hotKeyType == "clipboard" {
-                    HotKeyService.shared.unregisterClipboardHotKey()
-                } else {
-                    HotKeyService.shared.unregisterPlainTextPasteHotKey()
-                }
+                unregisterCurrentHotKey()
                 stopRecording()
                 isPresented = false
                 return nil
@@ -465,6 +483,19 @@ struct ClipboardHotKeyRecorderPopover: View {
             stopRecording()
             isPresented = false
             return nil
+        }
+    }
+
+    private func unregisterCurrentHotKey() {
+        switch hotKeyType {
+        case "clipboard":
+            HotKeyService.shared.unregisterClipboardHotKey()
+        case "plainTextPaste":
+            HotKeyService.shared.unregisterPlainTextPasteHotKey()
+        case "pin":
+            HotKeyService.shared.unregisterPinHotKey()
+        default:
+            break
         }
     }
 
