@@ -36,7 +36,7 @@ struct ModelConfigEditorSheet: View {
     @State private var name: String = ""
     @State private var provider: AIModelProvider = .openAI
     @State private var apiKey: String = ""
-    @State private var model: String = "gpt-4o-mini"
+    @State private var model: String = AIModelConfig.defaultModel
     @State private var manualModel: String = ""
     @State private var baseURL: String = "https://api.openai.com/v1"
     @State private var isValidating = false
@@ -172,7 +172,7 @@ struct ModelConfigEditorSheet: View {
                                     .foregroundColor(.green)
                             }
                         } else {
-                            TextField("请输入模型名称，如 gpt-4o", text: $manualModel)
+                            TextField("请输入模型名称，如 gpt-6-luna", text: $manualModel)
                                 .textFieldStyle(.roundedBorder)
                             Text("手动输入模型 ID，适用于自定义或未列出的模型")
                                 .font(.caption2)

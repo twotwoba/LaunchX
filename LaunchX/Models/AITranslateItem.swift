@@ -28,7 +28,7 @@ struct AIModelConfig: Identifiable, Codable, Hashable {
     var name: String  // 显示名称
     var provider: AIModelProvider
     var apiKey: String
-    var model: String  // 模型名称，如 gpt-4, gpt-3.5-turbo
+    var model: String  // 模型名称，如 gpt-6-luna
     var baseURL: String  // API 基础 URL
     var isDefault: Bool  // 是否为默认模型
 
@@ -37,7 +37,7 @@ struct AIModelConfig: Identifiable, Codable, Hashable {
         name: String,
         provider: AIModelProvider = .openAI,
         apiKey: String = "",
-        model: String = "gpt-4o-mini",
+        model: String = AIModelConfig.defaultModel,
         baseURL: String = "https://api.openai.com/v1",
         isDefault: Bool = false
     ) {
@@ -50,14 +50,51 @@ struct AIModelConfig: Identifiable, Codable, Hashable {
         self.isDefault = isDefault
     }
 
+    // 新建模型配置的默认模型
+    static let defaultModel = "gpt-6-luna"
+
     // 常用模型列表
     static let commonModels = [
-        "gpt-4o",
-        "gpt-4o-mini",
-        "gpt-4-turbo",
-        "gpt-4",
-        "gpt-3.5-turbo",
+        "gpt-6-luna",
+        "gpt-6.1-terra",
+        "gpt-6.2-sol",
     ]
+}
+
+// MARK: - Chat completions 请求字段
+
+extension AIModelConfig {
+    /// Whether requests go to OpenAI's own API with a reasoning model (GPT-5, GPT-6 or the o-series).
+    /// There, gpt-6-luna returns HTTP 400 for `max_tokens` (it takes `max_completion_tokens`) and for
+    /// a `temperature` other than 1 at its default reasoning effort. Other endpoints and models keep
+    /// the fields they had.
+    var usesOpenAIReasoningParameters: Bool {
+        let trimmedURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let host = URL(string: trimmedURL)?.host?.lowercased(), host == "api.openai.com" else {
+            return false
+        }
+        let name = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ["gpt-5", "gpt-6", "o1", "o3", "o4"].contains { name.hasPrefix($0) }
+    }
+
+    /// The output limit and temperature fields of a chat completions request body.
+    func chatLimitFields(temperature: Double?, maxTokens: Int) -> [String: Any] {
+        if usesOpenAIReasoningParameters {
+            return ["max_completion_tokens": maxTokens]
+        }
+        var fields: [String: Any] = ["max_tokens": maxTokens]
+        if let temperature = temperature {
+            fields["temperature"] = temperature
+        }
+        return fields
+    }
+
+    /// Output limit for the connection check. gpt-6-luna returns HTTP 400 ("Could not finish the
+    /// message because max_tokens or model output limit was reached") for a limit of 1 or 2, and 200
+    /// from 4 up, so reasoning models get 16.
+    var connectionCheckMaxTokens: Int {
+        usesOpenAIReasoningParameters ? 16 : 1
+    }
 }
 
 // MARK: - 翻译服务配置

@@ -94,12 +94,12 @@ final class AITranslateService: ObservableObject {
             ["role": "user", "content": userPrompt],
         ]
 
-        let requestBody: [String: Any] = [
+        var requestBody: [String: Any] = [
             "model": modelConfig.model,
             "messages": messages,
-            "temperature": 0.3,
-            "max_tokens": 2000,
         ]
+        let limits = modelConfig.chatLimitFields(temperature: 0.3, maxTokens: 2000)
+        requestBody.merge(limits) { _, new in new }
 
         // 构建 URL
         var baseURL = modelConfig.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -344,11 +344,12 @@ final class AITranslateService: ObservableObject {
         }
 
         // 使用简单的 chat completions 请求来校验
-        let requestBody: [String: Any] = [
+        var requestBody: [String: Any] = [
             "model": config.model,
             "messages": [["role": "user", "content": "hi"]],
-            "max_tokens": 1,
         ]
+        let limits = config.chatLimitFields(temperature: nil, maxTokens: config.connectionCheckMaxTokens)
+        requestBody.merge(limits) { _, new in new }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
