@@ -56,6 +56,11 @@ struct SearchResult: Identifiable, Hashable {
     let claudeCodeItemType: ClaudeCodeItemType?  // 子项类型
     let claudeCodeItemId: String?  // 关联的实体 ID（Provider/MCP/Skill 的唯一标识）
 
+    // 系统设置搜索相关字段
+    let isSystemSettings: Bool  // 是否为系统设置项
+    let subtitle: String?  // 副标题（系统设置项显示「系统设置 › 共享」）
+    let fallbackPath: String?  // 首选打开方式失败时的备用 URL
+
     init(
         id: UUID = UUID(), name: String, path: String, icon: NSImage, isDirectory: Bool,
         displayAlias: String? = nil, isWebLink: Bool = false, isUtility: Bool = false,
@@ -67,7 +72,8 @@ struct SearchResult: Identifiable, Hashable {
         reminderIdentifier: String? = nil, reminderColor: NSColor? = nil,
         reminderURL: URL? = nil, processStats: String? = nil,
         isClaudeCodeEntry: Bool = false, isCodexEntry: Bool = false, isClaudeCodeItem: Bool = false,
-        claudeCodeItemType: ClaudeCodeItemType? = nil, claudeCodeItemId: String? = nil
+        claudeCodeItemType: ClaudeCodeItemType? = nil, claudeCodeItemId: String? = nil,
+        isSystemSettings: Bool = false, subtitle: String? = nil, fallbackPath: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -98,6 +104,9 @@ struct SearchResult: Identifiable, Hashable {
         self.isClaudeCodeItem = isClaudeCodeItem
         self.claudeCodeItemType = claudeCodeItemType
         self.claudeCodeItemId = claudeCodeItemId
+        self.isSystemSettings = isSystemSettings
+        self.subtitle = subtitle
+        self.fallbackPath = fallbackPath
     }
 
     static func == (lhs: SearchResult, rhs: SearchResult) -> Bool {

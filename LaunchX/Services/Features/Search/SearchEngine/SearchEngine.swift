@@ -52,6 +52,7 @@ final class SearchEngine: ObservableObject {
     private(set) var cachedTwoFactorAuthSettings = TwoFactorAuthSettings.load()
     private(set) var cachedClaudeCodeSettings = ClaudeCodeSwitcherSettings.load()
     private(set) var cachedCodexSettings = CodexSwitcherSettings.load()
+    private(set) var cachedSystemSettingsSearchEnabled = SystemSettingsSearchService.isEnabled
 
     // 缓存默认搜索网页直达结果
     private var cachedDefaultSearchWebLinks: [SearchResult]?
@@ -87,6 +88,11 @@ final class SearchEngine: ObservableObject {
         setupConfigObserver()
         setupCustomItemsConfigObserver()
         setupSettingsObserver()
+        // 系统设置索引就绪/重建后清空查询缓存，避免早期缓存的查询缺少系统设置结果
+        SystemSettingsSearchService.shared.onIndexUpdated = { [weak self] in
+            self?.searchCache.clear()
+        }
+        SystemSettingsSearchService.shared.start()
         loadIndexOnStartup()
         startWALCheckpointTimer()
         startIndexRebuildTimer()
@@ -99,12 +105,21 @@ final class SearchEngine: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            guard let self else { return }
             // 刷新所有缓存的 Settings，确保配置变更立即生效
-            self?.cachedBookmarkSettings = BookmarkSettings.load()
-            self?.cachedTwoFactorAuthSettings = TwoFactorAuthSettings.load()
-            self?.cachedClaudeCodeSettings = ClaudeCodeSwitcherSettings.load()
-            self?.cachedCodexSettings = CodexSwitcherSettings.load()
-            self?.cachedDefaultSearchWebLinks = nil  // 清除缓存，下次搜索时重新生成
+            self.cachedBookmarkSettings = BookmarkSettings.load()
+            self.cachedTwoFactorAuthSettings = TwoFactorAuthSettings.load()
+            self.cachedClaudeCodeSettings = ClaudeCodeSwitcherSettings.load()
+            self.cachedCodexSettings = CodexSwitcherSettings.load()
+            self.cachedDefaultSearchWebLinks = nil  // 清除缓存，下次搜索时重新生成
+
+            // 系统设置搜索开关变化时清空查询缓存，避免已关闭的结果残留
+            let wasEnabled = self.cachedSystemSettingsSearchEnabled
+            let isEnabled = SystemSettingsSearchService.isEnabled
+            self.cachedSystemSettingsSearchEnabled = isEnabled
+            if wasEnabled != isEnabled {
+                self.searchCache.clear()
+            }
         }
     }
 
@@ -865,21 +880,22 @@ final class SearchEngine: ObservableObject {
 
             var results = items.map { $0.toSearchResult() }
 
-            // 添加书签搜索结果：书签排名优先级高于文件/文件夹，
-            // 插入到第一个文件类结果之前（应用、网页直达、工具等高价值结果仍排在书签前面）
+            // 系统设置项与书签同属高价值、非文件类结果：插入到第一个文件类结果之前，
+            // 应用 / 网页直达 / 工具仍排在前面；系统设置排在书签之前
+            let systemSettingsResults =
+                cachedSystemSettingsSearchEnabled
+                ? SystemSettingsSearchService.shared.search(query: text, limit: 5) : []
             let bookmarkResults = searchBookmarks(query: text)
-            if !bookmarkResults.isEmpty {
+            let injectedResults = systemSettingsResults + bookmarkResults
+
+            if !injectedResults.isEmpty {
                 // 文件类结果 = 非应用、非网页直达、非实用工具、非系统命令的本地文件/目录
                 let isFileLike: (SearchResult) -> Bool = { result in
                     !(result.path.hasSuffix(".app") || result.isWebLink || result.isUtility
                         || result.isSystemCommand)
                 }
-                if let insertIndex = results.firstIndex(where: isFileLike) {
-                    results.insert(contentsOf: bookmarkResults, at: insertIndex)
-                } else {
-                    // 没有文件类结果时（例如仅命中应用），追加在末尾
-                    results.append(contentsOf: bookmarkResults)
-                }
+                let insertIndex = results.firstIndex(where: isFileLike) ?? results.endIndex
+                results.insert(contentsOf: injectedResults, at: insertIndex)
             }
 
             // Cache results for duplicate queries (e.g., user backspacing)

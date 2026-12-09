@@ -37,6 +37,22 @@ struct SearchSettingsView: View {
                     viewModel.selectedSection = .appSearch
                 }
 
+                Text("系统集成")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
+
+                SidebarItem(
+                    icon: "gearshape",
+                    title: "系统设置搜索",
+                    color: .gray,
+                    isSelected: viewModel.selectedSection == .systemSettings
+                ) {
+                    viewModel.selectedSection = .systemSettings
+                }
+
                 Text("隐私设置")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -74,6 +90,8 @@ struct SearchSettingsView: View {
                     DocumentSearchSettingsView(viewModel: viewModel)
                 case .appSearch:
                     AppSearchSettingsView(viewModel: viewModel)
+                case .systemSettings:
+                    SystemSettingsSearchSettingsView()
                 case .exclusions:
                     ExclusionsSettingsView(viewModel: viewModel)
                 case .appExclusions:
@@ -354,6 +372,7 @@ class SearchSettingsViewModel: ObservableObject {
     enum Section {
         case documentSearch
         case appSearch
+        case systemSettings
         case exclusions
         case appExclusions
     }

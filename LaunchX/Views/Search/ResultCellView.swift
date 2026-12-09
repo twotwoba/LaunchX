@@ -261,12 +261,13 @@ class ResultCellView: NSView {
         let isReminder = item.isReminder
 
         let showPath =
-            !isApp && !item.isWebLink && !item.isUtility && !item.isSystemCommand
-            && !isEntry && !hasProcessStats && !isReminder && !item.isClaudeCodeItem
+            item.subtitle != nil
+            || (!isApp && !item.isWebLink && !item.isUtility && !item.isSystemCommand
+                && !isEntry && !hasProcessStats && !isReminder && !item.isClaudeCodeItem)
 
         pathLabel.isHidden = !showPath
         if showPath {
-            pathLabel.stringValue = item.path
+            pathLabel.stringValue = item.subtitle ?? item.path
             // 有副标题：名称上移使名称+路径整体与图标居中
             // pathLabel 高度 ≈ 13pt (11pt font), spacing = 2, 总偏移 = (13+2)/2 ≈ 7.5
             nameCenterYConstraint.constant = -7
@@ -277,6 +278,7 @@ class ResultCellView: NSView {
         let isPremiumItem =
             isApp || item.isWebLink || item.isUtility || item.isSystemCommand
             || isEntry || hasProcessStats || isReminder || item.isClaudeCodeItem
+            || item.isSystemSettings
         nameLabel.font = isPremiumItem
             ? .systemFont(ofSize: LaunchXTheme.Typography.rowTitleStrong, weight: .medium)
             : .systemFont(ofSize: LaunchXTheme.Typography.rowTitle, weight: .medium)

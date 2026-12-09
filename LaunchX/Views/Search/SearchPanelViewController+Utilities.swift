@@ -852,6 +852,13 @@ extension SearchPanelViewController {
             return
         }
 
+        // 系统设置项：深链打开对应面板（子项定位到锚点）
+        if item.isSystemSettings {
+            PanelManager.shared.hidePanel()
+            SystemSettingsLauncher.open(primaryURL: item.path, fallbackURL: item.fallbackPath)
+            return
+        }
+
         // 网页直达：处理 {query} 占位符
         if item.isWebLink {
             var finalUrl = item.path
