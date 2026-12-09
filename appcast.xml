@@ -3,16 +3,16 @@
     <channel>
         <title>LaunchX</title>
         <item>
-            <title>Version v0.6.7</title>
-            <sparkle:releaseNotesLink>https://github.com/twotwoba/LaunchX/releases/tag/v0.6.7</sparkle:releaseNotesLink>
-            <pubDate>Sat, 05 Dec 2026 14:36:41 +0000</pubDate>
-            <sparkle:version>139</sparkle:version>
-            <sparkle:shortVersionString>0.6.7</sparkle:shortVersionString>
+            <title>Version v0.6.8</title>
+            <sparkle:releaseNotesLink>https://github.com/twotwoba/LaunchX/releases/tag/v0.6.8</sparkle:releaseNotesLink>
+            <pubDate>Wed, 09 Dec 2026 14:14:29 +0000</pubDate>
+            <sparkle:version>140</sparkle:version>
+            <sparkle:shortVersionString>0.6.8</sparkle:shortVersionString>
             <enclosure
-                url="https://github.com/twotwoba/LaunchX/releases/download/v0.6.7/LaunchX-v0.6.7-arm64.dmg"
+                url="https://github.com/twotwoba/LaunchX/releases/download/v0.6.8/LaunchX-v0.6.8-arm64.dmg"
                 sparkle:os="macos"
-                sparkle:version="139"
-                sparkle:edSignature="UtWjOizCze2rgUWbYzIeZ51vJgRnM7jIJ7mfzVvL9qgNCdSDPs1snyskzMuREEBlInjqvDbOScX0JVVLzYk0Bw==" length="3871333"
+                sparkle:version="140"
+                sparkle:edSignature="V42Rx/TROw9lTcknpNTS9SslR0MxamD1BKskavseI1ny/LiFdkTf2c5gjyayDMkn1E/NH0mVnPuA00XSXbneBQ==" length="3903193"
                 type="application/octet-stream" />
         </item>
     </channel>
