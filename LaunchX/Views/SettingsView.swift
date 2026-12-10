@@ -106,79 +106,21 @@ struct GeneralSettingsView: View {
                 }
 
                 SettingsCard("窗口") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("默认窗口模式")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    HStack(spacing: 24) {
+                        WindowModeOption(
+                            mode: "simple", label: "简约", isSimple: true,
+                            selection: $windowModeString
+                        )
+                        .frame(width: 120)
 
-                        // Visual cards (tappable, no radio buttons)
-                        HStack(spacing: 30) {
-                            VStack {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .fill(Color(nsColor: .controlBackgroundColor))
-                                        .shadow(radius: 1)
-                                    VStack(spacing: 2) {
-                                        RoundedRectangle(cornerRadius: 2)
-                                            .fill(Color.blue.opacity(0.8))
-                                            .frame(height: 8)  // Search bar
-                                        Spacer()
-                                    }
-                                    .padding(6)
-                                }
-                                .frame(width: 80, height: 60)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(
-                                            windowModeString == "simple"
-                                                ? Color.blue : Color.clear,
-                                            lineWidth: 2)
-                                )
-
-                                Text("简约")
-                                    .font(.caption)
-                                    .foregroundColor(
-                                        windowModeString == "simple" ? .primary : .secondary)
-                            }
-                            .onTapGesture { windowModeString = "simple" }
-
-                            VStack {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .fill(Color(nsColor: .controlBackgroundColor))
-                                        .shadow(radius: 1)
-                                    VStack(spacing: 2) {
-                                        RoundedRectangle(cornerRadius: 2)
-                                            .fill(Color.blue.opacity(0.8))
-                                            .frame(height: 8)  // Search bar
-
-                                        // List items
-                                        ForEach(0..<3) { _ in
-                                            RoundedRectangle(cornerRadius: 1)
-                                                .fill(Color.secondary.opacity(0.2))
-                                                .frame(height: 4)
-                                        }
-                                        Spacer()
-                                    }
-                                    .padding(6)
-                                }
-                                .frame(width: 80, height: 60)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(
-                                            windowModeString == "full" ? Color.blue : Color.clear,
-                                            lineWidth: 2)
-                                )
-
-                                Text("完整")
-                                    .font(.caption)
-                                    .foregroundColor(
-                                        windowModeString == "full" ? .primary : .secondary)
-                            }
-                            .onTapGesture { windowModeString = "full" }
-                        }
+                        WindowModeOption(
+                            mode: "full", label: "完整", isSimple: false,
+                            selection: $windowModeString
+                        )
+                        .frame(width: 120)
                     }
-                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 16)
 
                     if #available(macOS 26.0, *) {
                         SettingsCardDivider()
@@ -229,6 +171,67 @@ struct GeneralSettingsView: View {
     }
 }
 
+// MARK: - Window Mode Preview
+
+private struct WindowModeOption: View {
+    let mode: String
+    let label: String
+    let isSimple: Bool
+    @Binding var selection: String
+
+    private var isSelected: Bool { selection == mode }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            WindowModePreview(isSimple: isSimple)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
+                )
+
+            Text(label)
+                .font(.caption)
+                .foregroundColor(isSelected ? .primary : .secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { selection = mode }
+    }
+}
+
+private struct WindowModePreview: View {
+    let isSimple: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack {
+                RoundedRectangle(cornerRadius: width * 0.075)
+                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .shadow(radius: 1)
+
+                VStack(spacing: width * 0.025) {
+                    RoundedRectangle(cornerRadius: width * 0.025)
+                        .fill(Color.blue.opacity(0.8))
+                        .frame(height: width * 0.1)
+
+                    if !isSimple {
+                        ForEach(0..<3) { _ in
+                            RoundedRectangle(cornerRadius: width * 0.0125)
+                                .fill(Color.secondary.opacity(0.2))
+                                .frame(height: width * 0.05)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(width * 0.075)
+            }
+        }
+        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+    }
+}
+
 // MARK: - HotKey Recorder
 
 struct HotKeyRecorderView: View {
@@ -269,7 +272,6 @@ struct HotKeyRecorderView: View {
                         .foregroundColor(.secondary)
                 }
             }
-            .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: 6)
@@ -277,6 +279,7 @@ struct HotKeyRecorderView: View {
                         (isHovered && !hasHotKey) ? Color.secondary.opacity(0.5) : Color.clear,
                         lineWidth: 1
                     )
+                    .padding(.horizontal, -12)
             )
             .contentShape(Rectangle())
         }
