@@ -63,7 +63,9 @@ jobs:
                   if curl -fsSL --max-time 30 "$G2_URL" -o "$RUNNER_TEMP/devidg2.der"; then
                     ACTUAL=$(openssl x509 -inform DER -in "$RUNNER_TEMP/devidg2.der" -noout -fingerprint -sha256 | sed 's/.*=//')
                     if [ "$ACTUAL" = "$G2_FINGERPRINT" ]; then
-                      security import "$RUNNER_TEMP/devidg2.der" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+                      # The p12 may already carry the intermediate, so a duplicate is fine.
+                      security import "$RUNNER_TEMP/devidg2.der" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign \
+                        || echo "Note: Developer ID G2 intermediate already present"
                     else
                       echo "Warning: unexpected Developer ID G2 intermediate fingerprint, skipping import"
                     fi
