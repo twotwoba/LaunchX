@@ -11,6 +11,9 @@ permissions:
 jobs:
     build:
         runs-on: macos-26
+        env:
+            # Empty when signing is not configured, which keeps the old ad-hoc flow working.
+            CERT_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
 
         steps:
             - name: Checkout code
@@ -34,41 +37,146 @@ jobs:
 
                   echo "Updated version to $VERSION (build $BUILD_NUMBER)"
 
+            - name: Import code signing certificate
+              if: env.CERT_BASE64 != ''
+              env:
+                  CERT_PASSWORD: ${{ secrets.P12_PASSWORD }}
+              run: |
+                  KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+                  CERT_PATH="$RUNNER_TEMP/build_cert.p12"
+
+                  echo -n "$CERT_BASE64" | base64 --decode -o "$CERT_PATH"
+
+                  security create-keychain -p actions "$KEYCHAIN_PATH"
+                  security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+                  security unlock-keychain -p actions "$KEYCHAIN_PATH"
+                  security import "$CERT_PATH" -k "$KEYCHAIN_PATH" -P "$CERT_PASSWORD" -A -t cert -f pkcs12
+                  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k actions "$KEYCHAIN_PATH"
+                  security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | sed 's/"//g')
+
+                  rm -f "$CERT_PATH"
+
+                  # The p12 only holds the leaf certificate, so pull Apple's Developer ID G2
+                  # intermediate to let local trust evaluation (spctl) build the full chain.
+                  G2_URL="http://certs.apple.com/devidg2.der"
+                  G2_FINGERPRINT="F1:6C:D3:C5:4C:7F:83:CE:A4:BF:1A:3E:6A:08:19:C8:AA:A8:E4:A1:52:8F:D1:44:71:5F:35:06:43:D2:DF:3A"
+                  if curl -fsSL --max-time 30 "$G2_URL" -o "$RUNNER_TEMP/devidg2.der"; then
+                    ACTUAL=$(openssl x509 -inform DER -in "$RUNNER_TEMP/devidg2.der" -noout -fingerprint -sha256 | sed 's/.*=//')
+                    if [ "$ACTUAL" = "$G2_FINGERPRINT" ]; then
+                      security import "$RUNNER_TEMP/devidg2.der" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+                    else
+                      echo "Warning: unexpected Developer ID G2 intermediate fingerprint, skipping import"
+                    fi
+                  else
+                    echo "Warning: could not download Developer ID G2 intermediate, relying on trustd"
+                  fi
+
+                  echo "Available signing identities:"
+                  security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+
             # 修改 Build app (Apple Silicon) 步骤
             - name: Build app (Apple Silicon)
+              env:
+                  TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
               run: |
+                  SIGN_FLAGS=()
+                  if [ -n "$CERT_BASE64" ]; then
+                    SIGN_FLAGS+=(
+                      CODE_SIGN_STYLE=Manual
+                      CODE_SIGN_IDENTITY="Developer ID Application"
+                      DEVELOPMENT_TEAM="$TEAM_ID"
+                      ENABLE_HARDENED_RUNTIME=YES
+                      OTHER_CODE_SIGN_FLAGS="--timestamp"
+                    )
+                  else
+                    SIGN_FLAGS+=(
+                      CODE_SIGN_IDENTITY="-"
+                      AD_HOC_CODE_SIGNING_ALLOWED=YES
+                    )
+                  fi
+
                   xcodebuild -scheme LaunchX \
                     -configuration Release \
                     -arch arm64 \
                     -archivePath $PWD/build/LaunchX-arm64.xcarchive \
                     archive \
                     ONLY_ACTIVE_ARCH=NO \
-                    CODE_SIGN_IDENTITY="-" \
-                    AD_HOC_CODE_SIGNING_ALLOWED=YES
+                    "${SIGN_FLAGS[@]}"
 
             # 修改 Build app (Intel) 步骤
             - name: Build app (Intel)
+              env:
+                  TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
               run: |
+                  SIGN_FLAGS=()
+                  if [ -n "$CERT_BASE64" ]; then
+                    SIGN_FLAGS+=(
+                      CODE_SIGN_STYLE=Manual
+                      CODE_SIGN_IDENTITY="Developer ID Application"
+                      DEVELOPMENT_TEAM="$TEAM_ID"
+                      ENABLE_HARDENED_RUNTIME=YES
+                      OTHER_CODE_SIGN_FLAGS="--timestamp"
+                    )
+                  else
+                    SIGN_FLAGS+=(
+                      CODE_SIGN_IDENTITY="-"
+                      AD_HOC_CODE_SIGNING_ALLOWED=YES
+                    )
+                  fi
+
                   xcodebuild -scheme LaunchX \
                     -configuration Release \
                     -arch x86_64 \
                     -archivePath $PWD/build/LaunchX-x86_64.xcarchive \
                     archive \
                     ONLY_ACTIVE_ARCH=NO \
-                    CODE_SIGN_IDENTITY="-" \
-                    AD_HOC_CODE_SIGNING_ALLOWED=YES
+                    "${SIGN_FLAGS[@]}"
 
             - name: Export apps
               run: |
                   # Export Apple Silicon app
                   mkdir -p build/export-arm64
                   cp -R build/LaunchX-arm64.xcarchive/Products/Applications/LaunchX.app build/export-arm64/
-                  cp Repair build/export-arm64/
 
                   # Export Intel app
                   mkdir -p build/export-x86_64
                   cp -R build/LaunchX-x86_64.xcarchive/Products/Applications/LaunchX.app build/export-x86_64/
-                  cp Repair build/export-x86_64/
+
+                  # The Repair helper only exists to strip the quarantine flag and disable
+                  # Gatekeeper, so it must never ship inside a notarized build.
+                  if [ -z "$CERT_BASE64" ]; then
+                    cp Repair build/export-arm64/
+                    cp Repair build/export-x86_64/
+                  fi
+
+            - name: Sign and notarize apps
+              if: env.CERT_BASE64 != ''
+              env:
+                  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+                  ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+              run: |
+                  KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+                  printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+
+                  for ARCH in arm64 x86_64; do
+                    APP="build/export-$ARCH/LaunchX.app"
+
+                    echo "Verifying signature for $ARCH..."
+                    codesign --verify --deep --strict --verbose=2 "$APP"
+
+                    echo "Submitting $ARCH app for notarization..."
+                    ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/LaunchX-$ARCH.zip"
+                    xcrun notarytool submit "$RUNNER_TEMP/LaunchX-$ARCH.zip" \
+                      --key "$KEY_PATH" \
+                      --key-id "$ASC_KEY_ID" \
+                      --issuer "$ASC_ISSUER_ID" \
+                      --wait --timeout 30m
+
+                    xcrun stapler staple "$APP"
+                    xcrun stapler validate "$APP"
+                    spctl -a -vvv -t exec "$APP"
+                  done
 
             - name: Install create-dmg
               run: brew install create-dmg
@@ -108,6 +216,34 @@ jobs:
                   if [ ! -f "build/LaunchX-${{ github.ref_name }}-x86_64.dmg" ]; then
                     hdiutil create -volname "LaunchX" -srcfolder "build/export-x86_64" -ov -format UDZO "build/LaunchX-${{ github.ref_name }}-x86_64.dmg"
                   fi
+
+            - name: Sign and notarize DMGs
+              if: env.CERT_BASE64 != ''
+              env:
+                  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+                  ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+              run: |
+                  KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+                  printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+
+                  for ARCH in arm64 x86_64; do
+                    DMG="build/LaunchX-${{ github.ref_name }}-$ARCH.dmg"
+
+                    echo "Signing $DMG..."
+                    codesign --force --sign "Developer ID Application" --timestamp "$DMG"
+
+                    echo "Submitting $DMG for notarization..."
+                    xcrun notarytool submit "$DMG" \
+                      --key "$KEY_PATH" \
+                      --key-id "$ASC_KEY_ID" \
+                      --issuer "$ASC_ISSUER_ID" \
+                      --wait --timeout 30m
+
+                    xcrun stapler staple "$DMG"
+                    xcrun stapler validate "$DMG"
+                    spctl -a -t open --context context:primary-signature -vvv "$DMG"
+                  done
 
             - name: Create ZIPs
               run: |
@@ -280,3 +416,8 @@ jobs:
                     git commit -m "chore: bump version to ${VERSION} and update appcast"
                     git push origin main
                   fi
+
+            - name: Cleanup keychain
+              if: always() && env.CERT_BASE64 != ''
+              run: |
+                  security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
