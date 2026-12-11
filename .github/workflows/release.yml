@@ -216,6 +216,25 @@ jobs:
                   for ARCH in arm64 x86_64; do
                     APP="build/export-$ARCH/LaunchX.app"
 
+                    # Xcode leaves Sparkle's prebuilt binaries ad-hoc signed, which
+                    # notarization rejects. Re-sign them inside out, then the app.
+                    echo "Re-signing embedded Sparkle components for $ARCH..."
+                    SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+                    for TARGET in \
+                      "$SPARKLE/Versions/B/XPCServices/Downloader.xpc" \
+                      "$SPARKLE/Versions/B/XPCServices/Installer.xpc" \
+                      "$SPARKLE/Versions/B/Updater.app" \
+                      "$SPARKLE/Versions/B/Autoupdate" \
+                      "$SPARKLE/Versions/B/Sparkle" \
+                      "$SPARKLE"; do
+                      codesign --force --options runtime --timestamp \
+                        --sign "Developer ID Application" "$TARGET"
+                    done
+
+                    codesign --force --options runtime --timestamp \
+                      --entitlements LaunchX/LaunchX.entitlements \
+                      --sign "Developer ID Application" "$APP"
+
                     echo "Verifying signature for $ARCH..."
                     codesign --verify --deep --strict --verbose=2 "$APP"
 
