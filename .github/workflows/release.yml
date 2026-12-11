@@ -151,15 +151,42 @@ jobs:
                     cp Repair build/export-x86_64/
                   fi
 
+            - name: Prepare notarization API key
+              if: env.CERT_BASE64 != ''
+              env:
+                  ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+              run: |
+                  KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+
+                  # Rebuild the PEM from whatever got pasted: headers, newlines and
+                  # escaped characters are all stripped before re-wrapping.
+                  BODY=$(printf '%s' "$ASC_KEY_P8" \
+                    | sed -e 's/-----BEGIN[^-]*-----//g' -e 's/-----END[^-]*-----//g' \
+                    | tr -cd 'A-Za-z0-9+/=')
+                  echo "API key body length: ${#BODY}"
+
+                  {
+                    echo "-----BEGIN PRIVATE KEY-----"
+                    printf '%s' "$BODY" | fold -w 64
+                    echo
+                    echo "-----END PRIVATE KEY-----"
+                  } > "$KEY_PATH"
+
+                  if ! openssl pkey -in "$KEY_PATH" -noout 2>/dev/null; then
+                    echo "Error: ASC_KEY_P8 is not a valid PEM private key."
+                    echo "Re-create the secret from the .p8 file downloaded from App Store Connect."
+                    exit 1
+                  fi
+
+                  echo "Notarization API key looks valid."
+
             - name: Sign and notarize apps
               if: env.CERT_BASE64 != ''
               env:
                   ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
                   ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-                  ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
               run: |
                   KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-                  printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
 
                   for ARCH in arm64 x86_64; do
                     APP="build/export-$ARCH/LaunchX.app"
@@ -224,10 +251,8 @@ jobs:
               env:
                   ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
                   ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-                  ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
               run: |
                   KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-                  printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
 
                   for ARCH in arm64 x86_64; do
                     DMG="build/LaunchX-${{ github.ref_name }}-$ARCH.dmg"
