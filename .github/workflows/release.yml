@@ -188,6 +188,31 @@ jobs:
               run: |
                   KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
 
+                  notarize() {
+                    local file="$1"
+                    local out code id
+                    set +e
+                    out=$(xcrun notarytool submit "$file" \
+                      --key "$KEY_PATH" \
+                      --key-id "$ASC_KEY_ID" \
+                      --issuer "$ASC_ISSUER_ID" \
+                      --wait --timeout 30m 2>&1)
+                    code=$?
+                    set -e
+                    printf '%s\n' "$out"
+                    id=$(printf '%s\n' "$out" | awk '/^  id: /{print $2; exit}')
+                    if [ "$code" -ne 0 ] || printf '%s' "$out" | grep -q "status: Invalid"; then
+                      if [ -n "$id" ]; then
+                        echo "Notarization failed, fetching log for $id..."
+                        xcrun notarytool log "$id" \
+                          --key "$KEY_PATH" \
+                          --key-id "$ASC_KEY_ID" \
+                          --issuer "$ASC_ISSUER_ID" || true
+                      fi
+                      return 1
+                    fi
+                  }
+
                   for ARCH in arm64 x86_64; do
                     APP="build/export-$ARCH/LaunchX.app"
 
@@ -196,11 +221,7 @@ jobs:
 
                     echo "Submitting $ARCH app for notarization..."
                     ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/LaunchX-$ARCH.zip"
-                    xcrun notarytool submit "$RUNNER_TEMP/LaunchX-$ARCH.zip" \
-                      --key "$KEY_PATH" \
-                      --key-id "$ASC_KEY_ID" \
-                      --issuer "$ASC_ISSUER_ID" \
-                      --wait --timeout 30m
+                    notarize "$RUNNER_TEMP/LaunchX-$ARCH.zip"
 
                     xcrun stapler staple "$APP"
                     xcrun stapler validate "$APP"
@@ -254,6 +275,31 @@ jobs:
               run: |
                   KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
 
+                  notarize() {
+                    local file="$1"
+                    local out code id
+                    set +e
+                    out=$(xcrun notarytool submit "$file" \
+                      --key "$KEY_PATH" \
+                      --key-id "$ASC_KEY_ID" \
+                      --issuer "$ASC_ISSUER_ID" \
+                      --wait --timeout 30m 2>&1)
+                    code=$?
+                    set -e
+                    printf '%s\n' "$out"
+                    id=$(printf '%s\n' "$out" | awk '/^  id: /{print $2; exit}')
+                    if [ "$code" -ne 0 ] || printf '%s' "$out" | grep -q "status: Invalid"; then
+                      if [ -n "$id" ]; then
+                        echo "Notarization failed, fetching log for $id..."
+                        xcrun notarytool log "$id" \
+                          --key "$KEY_PATH" \
+                          --key-id "$ASC_KEY_ID" \
+                          --issuer "$ASC_ISSUER_ID" || true
+                      fi
+                      return 1
+                    fi
+                  }
+
                   for ARCH in arm64 x86_64; do
                     DMG="build/LaunchX-${{ github.ref_name }}-$ARCH.dmg"
 
@@ -261,11 +307,7 @@ jobs:
                     codesign --force --sign "Developer ID Application" --timestamp "$DMG"
 
                     echo "Submitting $DMG for notarization..."
-                    xcrun notarytool submit "$DMG" \
-                      --key "$KEY_PATH" \
-                      --key-id "$ASC_KEY_ID" \
-                      --issuer "$ASC_ISSUER_ID" \
-                      --wait --timeout 30m
+                    notarize "$DMG"
 
                     xcrun stapler staple "$DMG"
                     xcrun stapler validate "$DMG"
