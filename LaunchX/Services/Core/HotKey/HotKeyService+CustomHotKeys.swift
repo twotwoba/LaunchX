@@ -543,94 +543,79 @@ extension HotKeyService {
         }
     }
 
-    // MARK: - Claude Code Switcher 快捷键
+    // MARK: - AI CLI Switcher 快捷键
 
-    /// 注册 Claude Code Switcher 快捷键
+    /// 注册指定 AI CLI 的快捷键
+    func registerAIHotKey(_ target: AppTarget, keyCode: UInt32, modifiers: UInt32) {
+        unregisterAIHotKey(target)
+        guard keyCode != 0 else { return }
+
+        let hotKeyID = EventHotKeyID(signature: hotKeySignature, id: aiHotKeyID(for: target))
+        var hotKeyRef: EventHotKeyRef?
+
+        let status = RegisterEventHotKey(
+            keyCode,
+            modifiers,
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef
+        )
+
+        if status == noErr {
+            aiHotKeyRefs[target] = hotKeyRef
+            print("HotKeyService: Registered \(target.displayName) HotKey (Code: \(keyCode), Mods: \(modifiers))")
+        } else {
+            print("HotKeyService: Failed to register \(target.displayName) hotkey. Status: \(status)")
+        }
+    }
+
+    /// 注销指定 AI CLI 的快捷键
+    func unregisterAIHotKey(_ target: AppTarget) {
+        if let ref = aiHotKeyRefs[target] {
+            UnregisterEventHotKey(ref)
+            aiHotKeyRefs.removeValue(forKey: target)
+            print("HotKeyService: Unregistered \(target.displayName) HotKey")
+        }
+    }
+
+    /// 加载全部 AI CLI 快捷键设置
+    func loadAIHotKeys() {
+        for target in AppTarget.allCases {
+            let settings = AITargetSwitcherSettings.load(for: target)
+            if settings.isEnabled, settings.hotKeyCode != 0 {
+                registerAIHotKey(
+                    target,
+                    keyCode: settings.hotKeyCode,
+                    modifiers: settings.hotKeyModifiers
+                )
+            }
+        }
+    }
+
+    // 兼容旧调用
     func registerClaudeCodeHotKey(keyCode: UInt32, modifiers: UInt32) {
-        unregisterClaudeCodeHotKey()
-        guard keyCode != 0 else { return }
-
-        let hotKeyID = EventHotKeyID(signature: hotKeySignature, id: claudeCodeHotKeyId)
-        var hotKeyRef: EventHotKeyRef?
-
-        let status = RegisterEventHotKey(
-            keyCode,
-            modifiers,
-            hotKeyID,
-            GetApplicationEventTarget(),
-            0,
-            &hotKeyRef
-        )
-
-        if status == noErr {
-            claudeCodeHotKeyRef = hotKeyRef
-            print("HotKeyService: Registered ClaudeCode HotKey (Code: \(keyCode), Mods: \(modifiers))")
-        } else {
-            print("HotKeyService: Failed to register ClaudeCode hotkey. Status: \(status)")
-        }
+        registerAIHotKey(.claude, keyCode: keyCode, modifiers: modifiers)
     }
 
-    /// 注销 Claude Code Switcher 快捷键
     func unregisterClaudeCodeHotKey() {
-        if let ref = claudeCodeHotKeyRef {
-            UnregisterEventHotKey(ref)
-            claudeCodeHotKeyRef = nil
-            print("HotKeyService: Unregistered ClaudeCode HotKey")
-        }
+        unregisterAIHotKey(.claude)
     }
 
-    /// 加载 Claude Code Switcher 快捷键设置
     func loadClaudeCodeHotKey() {
-        let settings = ClaudeCodeSwitcherSettings.load()
-        if settings.hotKeyCode != 0 {
-            registerClaudeCodeHotKey(
-                keyCode: settings.hotKeyCode, modifiers: settings.hotKeyModifiers)
-        }
+        loadAIHotKeys()
     }
 
-    // MARK: - Codex Switcher 快捷键
-
-    /// 注册 Codex Switcher 快捷键
     func registerCodexHotKey(keyCode: UInt32, modifiers: UInt32) {
-        unregisterCodexHotKey()
-        guard keyCode != 0 else { return }
-
-        let hotKeyID = EventHotKeyID(signature: hotKeySignature, id: codexHotKeyId)
-        var hotKeyRef: EventHotKeyRef?
-
-        let status = RegisterEventHotKey(
-            keyCode,
-            modifiers,
-            hotKeyID,
-            GetApplicationEventTarget(),
-            0,
-            &hotKeyRef
-        )
-
-        if status == noErr {
-            codexHotKeyRef = hotKeyRef
-            print("HotKeyService: Registered Codex HotKey (Code: \(keyCode), Mods: \(modifiers))")
-        } else {
-            print("HotKeyService: Failed to register Codex hotkey. Status: \(status)")
-        }
+        registerAIHotKey(.codex, keyCode: keyCode, modifiers: modifiers)
     }
 
-    /// 注销 Codex Switcher 快捷键
     func unregisterCodexHotKey() {
-        if let ref = codexHotKeyRef {
-            UnregisterEventHotKey(ref)
-            codexHotKeyRef = nil
-            print("HotKeyService: Unregistered Codex HotKey")
-        }
+        unregisterAIHotKey(.codex)
     }
 
-    /// 加载 Codex Switcher 快捷键设置
     func loadCodexHotKey() {
-        let settings = CodexSwitcherSettings.load()
-        if settings.hotKeyCode != 0 {
-            registerCodexHotKey(
-                keyCode: settings.hotKeyCode, modifiers: settings.hotKeyModifiers)
-        }
+        loadAIHotKeys()
     }
 
 }

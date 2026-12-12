@@ -3,10 +3,12 @@ import SwiftUI
 /// Skill 仓库管理视图
 struct SkillRepoSettingsView: View {
     @Binding var isPresented: Bool
+    var target: AppTarget = .claude
+
     @StateObject private var service = ClaudeSkillService.shared
     @State private var newOwner: String = ""
     @State private var newName: String = ""
-    @State private var newApps: Set<AppTarget> = [.claude, .codex]
+    @State private var newApps: Set<AppTarget> = []
 
     var body: some View {
         VStack(spacing: 16) {
@@ -31,22 +33,14 @@ struct SkillRepoSettingsView: View {
                             newName = ""
                         }
                     }
-                    .disabled(newOwner.isEmpty || newName.isEmpty)
+                    .disabled(newOwner.isEmpty || newName.isEmpty || newApps.isEmpty)
                 }
 
                 HStack(spacing: 12) {
                     Text("适用:")
                         .font(.system(size: 12))
-                    Toggle("Claude Code", isOn: Binding(
-                        get: { newApps.contains(.claude) },
-                        set: { on in if on { newApps.insert(.claude) } else { newApps.remove(.claude) } }
-                    ))
-                    .controlSize(.small)
-                    Toggle("Codex", isOn: Binding(
-                        get: { newApps.contains(.codex) },
-                        set: { on in if on { newApps.insert(.codex) } else { newApps.remove(.codex) } }
-                    ))
-                    .controlSize(.small)
+                    AppTargetPickerView(apps: $newApps, compact: true)
+                    Spacer()
                 }
             }
 
@@ -74,7 +68,7 @@ struct SkillRepoSettingsView: View {
                                             .foregroundColor(.white)
                                             .padding(.horizontal, 4)
                                             .padding(.vertical, 1)
-                                            .background(app == .claude ? Color.brown : Color.green)
+                                            .background(Color.accentColor)
                                             .cornerRadius(3)
                                     }
                                 }
@@ -118,5 +112,10 @@ struct SkillRepoSettingsView: View {
         }
         .padding(16)
         .frame(width: 480, height: 400)
+        .onAppear {
+            if newApps.isEmpty {
+                newApps = [target]
+            }
+        }
     }
 }

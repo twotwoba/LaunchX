@@ -2,11 +2,17 @@ import SwiftUI
 
 /// MCP 服务器列表视图
 struct McpServerListView: View {
+    var target: AppTarget = .claude
+
     @StateObject private var service = ClaudeMcpService.shared
     @State private var showingAddSheet = false
     @State private var editingServer: McpServer?
     @State private var showError = false
     @State private var errorMessage = ""
+
+    private var targetServers: [McpServer] {
+        service.servers.filter { $0.apps.contains(target) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,16 +20,20 @@ struct McpServerListView: View {
             HStack {
                 Text("MCP")
                     .font(.headline)
+                Text(target.displayName)
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.1))
+                    .cornerRadius(4)
                 Spacer()
                 Button(action: {
-                    let count = service.importFromClaude()
-                    if count > 0 {
-                        // 成功导入
-                    }
+                    _ = service.importFromTarget(target)
                 }) {
                     HStack(spacing: 4) {
                         Image(systemName: "square.and.arrow.down")
-                        Text("从 Claude 导入")
+                        Text("从 \(target.displayName) 导入")
                     }
                     .font(.system(size: 12))
                 }
@@ -40,7 +50,7 @@ struct McpServerListView: View {
 
             Divider()
 
-            if service.servers.isEmpty {
+            if targetServers.isEmpty {
                 VStack(spacing: 12) {
                     Spacer()
                     Image(systemName: "puzzlepiece.extension")
@@ -48,7 +58,7 @@ struct McpServerListView: View {
                         .foregroundColor(.secondary)
                     Text("暂无 MCP")
                         .foregroundColor(.secondary)
-                    Text("点击「添加」创建新的 MCP，或「从 Claude 导入」已有配置")
+                    Text("点击「添加」创建新的 MCP，或从 \(target.displayName) 导入已有配置")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                     Spacer()
@@ -57,7 +67,7 @@ struct McpServerListView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(service.servers) { server in
+                        ForEach(targetServers) { server in
                             McpServerRowView(
                                 server: server,
                                 onToggle: {
@@ -86,7 +96,7 @@ struct McpServerListView: View {
             }
         }
         .sheet(isPresented: $showingAddSheet) {
-            McpServerFormView(isPresented: $showingAddSheet)
+            McpServerFormView(isPresented: $showingAddSheet, target: target)
         }
         .sheet(item: $editingServer) { server in
             McpServerFormView(
@@ -94,8 +104,14 @@ struct McpServerListView: View {
                     get: { editingServer != nil },
                     set: { if !$0 { editingServer = nil } }
                 ),
-                editingServer: server
+                editingServer: server,
+                target: target
             )
+        }
+        .alert("错误", isPresented: $showError) {
+            Button("确定", role: .cancel) {}
+        } message: {
+            Text(errorMessage)
         }
     }
 }

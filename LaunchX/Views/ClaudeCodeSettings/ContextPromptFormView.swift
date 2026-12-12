@@ -12,20 +12,16 @@ struct ContextPromptFormView: View {
     @State private var name: String = ""
     @State private var content: String = ""
     @State private var category: ContextPromptCategory = .general
-    @State private var appsClaude: Bool = true
-    @State private var appsCodex: Bool = false
+    @State private var apps: Set<AppTarget> = []
     @State private var showError = false
     @State private var errorMessage = ""
 
-    private var selectedApps: Set<AppTarget> {
-        var apps: Set<AppTarget> = []
-        if appsClaude { apps.insert(.claude) }
-        if appsCodex { apps.insert(.codex) }
-        return apps
+    private var allowedTargets: [AppTarget] {
+        AppTarget.allCases.filter { $0.supportsContextPrompt }
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !selectedApps.isEmpty
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !apps.isEmpty
     }
 
     var body: some View {
@@ -115,28 +111,14 @@ struct ContextPromptFormView: View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeader("适用应用", icon: "apps.iphone")
 
-            HStack(spacing: 24) {
-                appToggle("Claude Code", icon: "bubble.left.and.bubble.right", isOn: $appsClaude)
-                appToggle("Codex", icon: "terminal", isOn: $appsCodex)
-                Spacer()
-            }
-            .padding(.leading, 102)
+            AppTargetPickerView(apps: $apps, allowedTargets: allowedTargets)
+                .padding(.leading, 102)
 
-            Text("选择该上下文预设作用于哪些 CLI；启用时会写入对应的全局指令文件。")
+            Text("选择该上下文预设作用于哪些 CLI；启用时会写入对应的全局指令文件。Hermes 只支持项目级 AGENTS.md，暂不支持。")
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
                 .padding(.leading, 102)
         }
-    }
-
-    private func appToggle(_ title: String, icon: String, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12))
-                Text(title).font(.system(size: 12))
-            }
-        }
-        .toggleStyle(.checkbox)
     }
 
     // MARK: - 正文
@@ -208,16 +190,13 @@ struct ContextPromptFormView: View {
             name = prompt.name
             content = prompt.content
             category = prompt.category
-            appsClaude = prompt.apps.contains(.claude)
-            appsCodex = prompt.apps.contains(.codex)
+            apps = prompt.apps
         } else {
-            appsClaude = (defaultApp == .claude)
-            appsCodex = (defaultApp == .codex)
+            apps = defaultApp.supportsContextPrompt ? [defaultApp] : [.claude]
         }
     }
 
     private func save() {
-        let apps = selectedApps
         guard !apps.isEmpty else {
             errorMessage = "请至少选择一个适用应用"
             showError = true

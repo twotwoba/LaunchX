@@ -22,17 +22,22 @@ final class ClaudeSkillService: ObservableObject {
 
     /// ~/.claude/skills/ 目标目录
     private var claudeSkillsDir: URL {
-        fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".claude/skills")
+        CLITargetPaths.skillsWriteDirectory(for: .claude)
     }
 
-    /// ~/.codex/skills/ 目标目录
+    /// Codex / OpenCode / Pi 共享的 ~/.agents/skills 目录
     private var codexSkillsDir: URL {
-        store.codexSkillsDir
+        CLITargetPaths.skillsWriteDirectory(for: .codex)
     }
 
     /// LaunchX 本地主副本目录
     private var localSkillsDir: URL {
         store.skillsDir
+    }
+
+    /// 某个 app 需要写入的目录（去重后）
+    private func targetDirectories(for apps: Set<AppTarget>) -> [URL] {
+        Array(Set(apps.map { CLITargetPaths.skillsWriteDirectory(for: $0) }))
     }
 
     // MARK: - 数据加载
@@ -294,8 +299,7 @@ final class ClaudeSkillService: ObservableObject {
             apps: [appTarget]
         )
 
-        for app in newSkill.apps {
-            let targetBase = app == .claude ? claudeSkillsDir : codexSkillsDir
+        for targetBase in targetDirectories(for: newSkill.apps) {
             try createSkillLink(sanitizedDir, to: targetBase)
         }
 
@@ -341,8 +345,7 @@ final class ClaudeSkillService: ObservableObject {
     /// 卸载 Skill
     func uninstallSkill(_ skill: ClaudeSkill) throws {
         // 1. 删除所有同步目录中的链接/副本
-        for app in skill.apps {
-            let targetBase = app == .claude ? claudeSkillsDir : codexSkillsDir
+        for targetBase in targetDirectories(for: skill.apps) {
             let targetDir = targetBase.appendingPathComponent(skill.directory)
             try? fileManager.removeItem(at: targetDir)
         }
@@ -364,13 +367,11 @@ final class ClaudeSkillService: ObservableObject {
         skills[index].isEnabled.toggle()
 
         if skills[index].isEnabled {
-            for app in skill.apps {
-                let targetBase = app == .claude ? claudeSkillsDir : codexSkillsDir
+            for targetBase in targetDirectories(for: skill.apps) {
                 try createSkillLink(skill.directory, to: targetBase)
             }
         } else {
-            for app in skill.apps {
-                let targetBase = app == .claude ? claudeSkillsDir : codexSkillsDir
+            for targetBase in targetDirectories(for: skill.apps) {
                 let targetDir = targetBase.appendingPathComponent(skill.directory)
                 try? fileManager.removeItem(at: targetDir)
             }
@@ -381,30 +382,34 @@ final class ClaudeSkillService: ObservableObject {
 
     // MARK: - 扫描与导入
 
-    /// 扫描 ~/.claude/skills/ 中未管理的 Skills
-    func scanUnmanagedSkills() -> [UnmanagedSkill] {
-        guard let contents = try? fileManager.contentsOfDirectory(
-            at: claudeSkillsDir, includingPropertiesForKeys: nil) else {
-            return []
-        }
-
+    /// 扫描指定 CLI 相关目录中未管理的 Skills
+    func scanUnmanagedSkills(for target: AppTarget) -> [UnmanagedSkill] {
         var unmanaged: [UnmanagedSkill] = []
-        for url in contents {
-            let dirName = url.lastPathComponent
-            // 排除已管理的
-            if skills.contains(where: { $0.directory == dirName }) { continue }
+        var seen = Set<String>()
 
-            // 检查是否有 SKILL.md
-            let skillFile = url.appendingPathComponent("SKILL.md")
-            if fileManager.fileExists(atPath: skillFile.path) {
-                var name = dirName
-                var desc: String? = nil
-                if let content = try? String(contentsOf: skillFile, encoding: .utf8),
-                   let metadata = parseYAMLFrontmatter(content) {
-                    name = metadata.name ?? name
-                    desc = metadata.description
+        for directory in CLITargetPaths.skillsScanDirectories(for: target) {
+            guard let contents = try? fileManager.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil) else {
+                continue
+            }
+
+            for url in contents {
+                let dirName = url.lastPathComponent
+                if seen.contains(dirName) { continue }
+                if skills.contains(where: { $0.directory == dirName }) { continue }
+
+                let skillFile = url.appendingPathComponent("SKILL.md")
+                if fileManager.fileExists(atPath: skillFile.path) {
+                    var name = dirName
+                    var desc: String? = nil
+                    if let content = try? String(contentsOf: skillFile, encoding: .utf8),
+                       let metadata = parseYAMLFrontmatter(content) {
+                        name = metadata.name ?? name
+                        desc = metadata.description
+                    }
+                    seen.insert(dirName)
+                    unmanaged.append(UnmanagedSkill(name: name, description: desc, directory: dirName, url: url))
                 }
-                unmanaged.append(UnmanagedSkill(name: name, description: desc, directory: dirName, url: url))
             }
         }
         return unmanaged
@@ -418,55 +423,8 @@ final class ClaudeSkillService: ObservableObject {
         let url: URL
     }
 
-    /// 导入未管理的 Skill
-    func importSkill(_ unmanaged: UnmanagedSkill) throws {
-        // 复制到本地主副本
-        let localDir = localSkillsDir.appendingPathComponent(unmanaged.directory)
-        try? fileManager.createDirectory(at: localDir, withIntermediateDirectories: true)
-        let sourceFile = unmanaged.url.appendingPathComponent("SKILL.md")
-        let targetFile = localDir.appendingPathComponent("SKILL.md")
-        try? fileManager.copyItem(at: sourceFile, to: targetFile)
-
-        // 记录
-        let skill = ClaudeSkill(
-            name: unmanaged.name,
-            skillDescription: unmanaged.description,
-            directory: unmanaged.directory,
-            isEnabled: true
-        )
-        skills.append(skill)
-        try? persistSkills()
-    }
-
-    /// 扫描 ~/.codex/skills/ 中未管理的 Skills
-    func scanUnmanagedCodexSkills() -> [UnmanagedSkill] {
-        guard let contents = try? fileManager.contentsOfDirectory(
-            at: codexSkillsDir, includingPropertiesForKeys: nil) else {
-            return []
-        }
-
-        var unmanaged: [UnmanagedSkill] = []
-        for url in contents {
-            let dirName = url.lastPathComponent
-            if skills.contains(where: { $0.directory == dirName }) { continue }
-
-            let skillFile = url.appendingPathComponent("SKILL.md")
-            if fileManager.fileExists(atPath: skillFile.path) {
-                var name = dirName
-                var desc: String? = nil
-                if let content = try? String(contentsOf: skillFile, encoding: .utf8),
-                   let metadata = parseYAMLFrontmatter(content) {
-                    name = metadata.name ?? name
-                    desc = metadata.description
-                }
-                unmanaged.append(UnmanagedSkill(name: name, description: desc, directory: dirName, url: url))
-            }
-        }
-        return unmanaged
-    }
-
-    /// 从 ~/.codex/skills/ 导入 Skill，标记 apps 为 [.codex]
-    func importCodexSkill(_ unmanaged: UnmanagedSkill) throws {
+    /// 导入未管理的 Skill 到指定 CLI
+    func importSkill(_ unmanaged: UnmanagedSkill, for target: AppTarget) throws {
         let localDir = localSkillsDir.appendingPathComponent(unmanaged.directory)
         try? fileManager.createDirectory(at: localDir, withIntermediateDirectories: true)
         let sourceFile = unmanaged.url.appendingPathComponent("SKILL.md")
@@ -478,19 +436,39 @@ final class ClaudeSkillService: ObservableObject {
             skillDescription: unmanaged.description,
             directory: unmanaged.directory,
             isEnabled: true,
-            apps: [.codex]
+            apps: [target]
         )
         skills.append(skill)
         try? persistSkills()
+        syncAllEnabled()
+    }
+
+    /// 扫描 ~/.claude/skills/ 中未管理的 Skills
+    func scanUnmanagedSkills() -> [UnmanagedSkill] {
+        scanUnmanagedSkills(for: .claude)
+    }
+
+    /// 导入未管理的 Skill（Claude）
+    func importSkill(_ unmanaged: UnmanagedSkill) throws {
+        try importSkill(unmanaged, for: .claude)
+    }
+
+    /// 扫描 ~/.agents/skills 中未管理的 Skills
+    func scanUnmanagedCodexSkills() -> [UnmanagedSkill] {
+        scanUnmanagedSkills(for: .codex)
+    }
+
+    /// 从 ~/.agents/skills 导入 Skill，标记 apps 为 [.codex]
+    func importCodexSkill(_ unmanaged: UnmanagedSkill) throws {
+        try importSkill(unmanaged, for: .codex)
     }
 
     // MARK: - 同步
 
-    /// 同步所有已启用的 Skills 到对应应用目录
+    /// 同步所有已启用的 Skills 到对应应用目录（共享目录只写一次）
     func syncAllEnabled() {
         for skill in skills where skill.isEnabled {
-            for app in skill.apps {
-                let targetBase = app == .claude ? claudeSkillsDir : codexSkillsDir
+            for targetBase in targetDirectories(for: skill.apps) {
                 try? createSkillLink(skill.directory, to: targetBase)
             }
         }

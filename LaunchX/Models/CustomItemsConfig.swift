@@ -152,4 +152,5 @@ extension Notification.Name {
     static let enterFavoriteModeDirectly = Notification.Name("enterFavoriteModeDirectly")
     static let enterClaudeCodeModeDirectly = Notification.Name("enterClaudeCodeModeDirectly")
     static let enterCodexModeDirectly = Notification.Name("enterCodexModeDirectly")
+    static let enterAITargetMode = Notification.Name("enterAITargetMode")
 }

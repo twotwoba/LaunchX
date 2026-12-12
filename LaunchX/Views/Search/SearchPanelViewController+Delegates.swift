@@ -60,15 +60,9 @@ extension SearchPanelViewController: NSTextFieldDelegate {
             return
         }
 
-        // Claude Code 模式：搜索过滤
-        if isInClaudeCodeMode {
-            filterClaudeCodeItems(query: query)
-            return
-        }
-
-        // Codex 模式：搜索过滤
-        if isInCodexMode {
-            filterCodexItems(query: query)
+        // AI CLI 模式：搜索过滤
+        if let target = activeAITarget {
+            filterAIItems(query: query, target: target)
             return
         }
 

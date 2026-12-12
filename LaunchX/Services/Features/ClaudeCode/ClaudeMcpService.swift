@@ -9,7 +9,6 @@ final class ClaudeMcpService: ObservableObject {
     @Published var servers: [McpServer] = []
 
     private let store = ClaudeDataStore.shared
-    private let fileManager = FileManager.default
 
     private init() {
         loadData()
@@ -23,12 +22,6 @@ final class ClaudeMcpService: ObservableObject {
 
     private func persistData() throws {
         try store.saveMcpServers(servers)
-    }
-
-    // MARK: - Claude Code MCP 配置路径
-
-    private var claudeJsonPath: URL {
-        fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".claude.json")
     }
 
     // MARK: - 验证
@@ -94,90 +87,36 @@ final class ClaudeMcpService: ObservableObject {
 
     // MARK: - 同步
 
-    /// 按各服务器的 apps 字段分发同步
+    /// 按各服务器的 apps 字段分发同步到 6 个 CLI
     func syncAll() throws {
-        // 收集需要同步到 Claude 的服务器
-        let claudeServers = servers.filter { $0.isEnabled && $0.apps.contains(.claude) }
-        // 收集需要同步到 Codex 的服务器
-        let codexServers = servers.filter { $0.isEnabled && $0.apps.contains(.codex) }
+        let managed = store.loadManagedMCPNames()
+        var updated = managed
 
-        try syncToClaude(servers: claudeServers)
-        try syncToCodex(servers: codexServers)
+        for target in AppTarget.allCases {
+            guard let writer = MCPWriterFactory.writer(for: target) else { continue }
+            let targetServers = servers.filter { $0.isEnabled && $0.apps.contains(target) }
+            let preserveUnmanaged = target != .claude && target != .codex
+
+            try writer.sync(
+                servers: targetServers,
+                managedNames: managed[target] ?? [],
+                preserveUnmanaged: preserveUnmanaged
+            )
+            updated[target] = Set(targetServers.map(\.name))
+        }
+
+        try? store.saveManagedMCPNames(updated)
     }
 
     /// 读取 ~/.claude.json
     func readClaudeJson() -> [String: Any]? {
-        guard fileManager.fileExists(atPath: claudeJsonPath.path),
-            let data = try? Data(contentsOf: claudeJsonPath),
+        guard let url = CLITargetPaths.mcpFile(for: .claude),
+            let data = try? Data(contentsOf: url),
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
             return nil
         }
         return json
-    }
-
-    /// 将指定的 MCP 服务器同步到 ~/.claude.json
-    private func syncToClaude(servers: [McpServer]) throws {
-        var config = readClaudeJson() ?? [:]
-
-        var mcpServers: [String: Any] = [:]
-        for server in servers {
-            var serverConfig: [String: Any] = [:]
-            for (key, value) in server.serverConfig {
-                serverConfig[key] = value.value
-            }
-            mcpServers[server.name] = serverConfig
-        }
-
-        config["mcpServers"] = mcpServers
-
-        let jsonData = try JSONSerialization.data(
-            withJSONObject: config, options: [.prettyPrinted, .sortedKeys])
-
-        let tempPath = claudeJsonPath.deletingLastPathComponent()
-            .appendingPathComponent(".tmp_claude_json_\(UUID().uuidString)")
-        do {
-            let dir = claudeJsonPath.deletingLastPathComponent()
-            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
-
-            try jsonData.write(to: tempPath, options: [])
-            if fileManager.fileExists(atPath: claudeJsonPath.path) {
-                _ = try? fileManager.replaceItemAt(claudeJsonPath, withItemAt: tempPath)
-            } else {
-                try fileManager.moveItem(at: tempPath, to: claudeJsonPath)
-            }
-        } catch {
-            try? fileManager.removeItem(at: tempPath)
-            throw error
-        }
-    }
-
-    /// 将指定的 MCP 服务器同步到 ~/.codex/config.toml
-    /// Codex MCP TOML 格式:
-    ///   [mcp_servers.name]
-    ///   command = "npx"
-    ///   args = ["-y", "server"]
-    ///   env = { "KEY" = "value" }
-    private func syncToCodex(servers: [McpServer]) throws {
-        let doc = store.readCodexConfig() ?? TomlDocument()
-
-        // 移除旧的 mcp_servers 段
-        let existingSections = doc.sectionsWithPrefix("mcp_servers.")
-        for section in existingSections {
-            doc.removeSection(section)
-        }
-
-        // 写入新的 mcp_servers 段
-        for server in servers {
-            let section = "mcp_servers.\(server.name)"
-            for (key, value) in server.serverConfig {
-                let tomlValue = anyCodableToToml(value)
-                doc.setRaw(key, value: tomlValue, in: section)
-            }
-        }
-
-        try store.ensureCodexDir()
-        try store.writeCodexConfig(doc)
     }
 
     /// 将 AnyCodable 值转换为 TOML 格式字符串
@@ -246,89 +185,38 @@ final class ClaudeMcpService: ObservableObject {
 
     // MARK: - 导入
 
-    /// 从 ~/.claude.json 导入 MCP
-    func importFromClaude() -> Int {
-        guard let config = readClaudeJson(),
-            let mcpServers = config["mcpServers"] as? [String: Any]
-        else {
-            return 0
-        }
+    /// 从指定 CLI 的现有配置导入 MCP
+    @discardableResult
+    func importFromTarget(_ target: AppTarget) -> Int {
+        guard let writer = MCPWriterFactory.writer(for: target) else { return 0 }
+        let imported = writer.importServers()
+        var count = 0
 
-        var imported = 0
-        for (name, serverConfig) in mcpServers {
-            if servers.contains(where: { $0.name == name }) {
-                // 已存在，仅添加 .claude 到 apps
-                if let idx = servers.firstIndex(where: { $0.name == name }) {
-                    servers[idx].apps.insert(.claude)
-                }
+        for server in imported {
+            if let idx = servers.firstIndex(where: { $0.name == server.name }) {
+                servers[idx].apps.insert(target)
                 continue
             }
-
-            var config: [String: AnyCodable] = [:]
-            if let dict = serverConfig as? [String: Any] {
-                for (key, value) in dict {
-                    config[key] = AnyCodable(value)
-                }
-            }
-
-            if validateConfig(config) != nil { continue }
-
-            let server = McpServer(
-                name: name,
-                serverConfig: config,
-                isEnabled: true,
-                apps: [.claude]
-            )
+            guard validateConfig(server.serverConfig) == nil else { continue }
             servers.append(server)
-            imported += 1
+            count += 1
         }
 
-        if imported > 0 {
+        if count > 0 || imported.count > 0 {
             try? persistData()
         }
-        return imported
+        return count
+    }
+
+    /// 从 ~/.claude.json 导入 MCP
+    @discardableResult
+    func importFromClaude() -> Int {
+        importFromTarget(.claude)
     }
 
     /// 从 ~/.codex/config.toml 导入 MCP
+    @discardableResult
     func importFromCodex() -> Int {
-        guard let doc = store.readCodexConfig() else { return 0 }
-
-        let sections = doc.sectionsWithPrefix("mcp_servers.")
-        var imported = 0
-
-        for section in sections {
-            let name = section.replacingOccurrences(of: "mcp_servers.", with: "")
-
-            if servers.contains(where: { $0.name == name }) {
-                // 已存在，仅添加 .codex 到 apps
-                if let idx = servers.firstIndex(where: { $0.name == name }) {
-                    servers[idx].apps.insert(.codex)
-                }
-                continue
-            }
-
-            // 使用类型化解析，保留数组 / 内联表 / 布尔 / 数字的原始类型
-            let keyValues = doc.getAllTypedValues(in: section)
-            var config: [String: AnyCodable] = [:]
-            for (key, value) in keyValues {
-                config[key] = AnyCodable(value)
-            }
-
-            if validateConfig(config) != nil { continue }
-
-            let server = McpServer(
-                name: name,
-                serverConfig: config,
-                isEnabled: true,
-                apps: [.codex]
-            )
-            servers.append(server)
-            imported += 1
-        }
-
-        if imported > 0 {
-            try? persistData()
-        }
-        return imported
+        importFromTarget(.codex)
     }
 }

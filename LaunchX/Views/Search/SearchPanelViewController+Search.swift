@@ -234,6 +234,9 @@ extension SearchPanelViewController {
         let twoFAEntryResult = check2FAAliasMatch(query: query)
         let claudeCodeEntryResult = checkClaudeCodeAliasMatch(query: query)
         let codexEntryResult = checkCodexAliasMatch(query: query)
+        let newAIEntries = [AppTarget.opencode, .grok, .hermes, .pi].compactMap {
+            checkAIAliasMatch(query: query, target: $0)
+        }
 
         // 根据 LRU 对搜索结果重新排序（传入查询字符串用于别名匹配优先级）
         let sortedResults = sortSearchResults(searchResults, query: query)
@@ -244,6 +247,7 @@ extension SearchPanelViewController {
         if let twoFAEntry = twoFAEntryResult { finalResults.append(twoFAEntry) }
         if let claudeCodeEntry = claudeCodeEntryResult { finalResults.append(claudeCodeEntry) }
         if let codexEntry = codexEntryResult { finalResults.append(codexEntry) }
+        finalResults.append(contentsOf: newAIEntries)
 
         if sortedResults.isEmpty {
             // 没有搜索结果时，默认搜索显示在最上面
@@ -356,7 +360,7 @@ extension SearchPanelViewController {
     /// - Parameter query: 搜索查询
     /// - Returns: 如果匹配，返回 Claude Code Switcher 入口 SearchResult
     func checkClaudeCodeAliasMatch(query: String) -> SearchResult? {
-        let settings = searchEngine.cachedClaudeCodeSettings
+        let settings = AITargetSwitcherSettings.load(for: .claude)
         guard settings.isEnabled, !settings.alias.isEmpty else { return nil }
 
         let queryLower = query.lowercased()
@@ -383,7 +387,7 @@ extension SearchPanelViewController {
     /// - Parameter query: 搜索查询
     /// - Returns: 如果匹配，返回 Codex Switcher 入口 SearchResult
     func checkCodexAliasMatch(query: String) -> SearchResult? {
-        let settings = searchEngine.cachedCodexSettings
+        let settings = AITargetSwitcherSettings.load(for: .codex)
         guard settings.isEnabled, !settings.alias.isEmpty else { return nil }
 
         let queryLower = query.lowercased()
@@ -403,6 +407,29 @@ extension SearchPanelViewController {
             isDirectory: false,
             displayAlias: settings.alias,
             isCodexEntry: true
+        )
+    }
+
+    /// 检查新 AI CLI 的别名匹配
+    func checkAIAliasMatch(query: String, target: AppTarget) -> SearchResult? {
+        let settings = AITargetSwitcherSettings.load(for: target)
+        guard settings.isEnabled, !settings.alias.isEmpty else { return nil }
+
+        let queryLower = query.lowercased()
+        let aliasLower = settings.alias.lowercased()
+        guard aliasLower.hasPrefix(queryLower) || queryLower == aliasLower else { return nil }
+
+        let icon = NSImage(systemSymbolName: target.iconName, accessibilityDescription: target.displayName)
+            ?? NSImage()
+        icon.size = NSSize(width: 32, height: 32)
+
+        return SearchResult(
+            name: target.displayName,
+            path: "\(target.rawValue)-entry",
+            icon: icon,
+            isDirectory: false,
+            displayAlias: settings.alias,
+            aiEntryTarget: target
         )
     }
 

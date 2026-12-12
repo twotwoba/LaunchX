@@ -30,7 +30,12 @@ struct ContextPromptPreset: Identifiable, Codable {
 
 /// 上下文预设加载器（不依赖外部 JSON，内置常用模板）
 struct ContextPromptPresetLoader {
-    /// 内置预设列表（Claude / Codex 面板共用同一套）
+    /// 支持全局上下文提示词的全部 CLI（Hermes 除外）
+    static let supportedApps: Set<AppTarget> = Set(
+        AppTarget.allCases.filter { $0.supportsContextPrompt }
+    )
+
+    /// 内置预设列表（所有支持上下文的 CLI 共用同一套）
     static let builtInPresets: [ContextPromptPreset] = [
         ContextPromptPreset(
             id: "coding-assistant",
@@ -39,7 +44,7 @@ struct ContextPromptPresetLoader {
             iconColor: "#3B82F6",
             presetDescription: "资深全栈工程师视角，注重可维护性、边界条件与错误处理",
             category: .coding,
-            apps: [.claude, .codex],
+            apps: supportedApps,
             content: """
             你是资深全栈软件工程师，注重可维护性、边界条件、错误处理。
 
@@ -61,7 +66,7 @@ struct ContextPromptPresetLoader {
             iconColor: "#EF4444",
             presetDescription: "严格评审，聚焦逻辑/安全/性能/可维护性与回归风险",
             category: .review,
-            apps: [.claude, .codex],
+            apps: supportedApps,
             content: """
             你是严格的代码评审工程师。评审下面代码，从下面维度检查：
             - 逻辑bug、边界条件缺失、空值/异常未处理
@@ -86,7 +91,7 @@ struct ContextPromptPresetLoader {
             iconColor: "#10B981",
             presetDescription: "为目标代码生成单元测试，覆盖正常/边界/异常/空值",
             category: .testing,
-            apps: [.claude, .codex],
+            apps: supportedApps,
             content: """
             你是测试工程师，为目标代码生成单元测试。
             覆盖：正常路径、边界输入、异常/错误输入、空值。
@@ -106,7 +111,7 @@ struct ContextPromptPresetLoader {
             iconColor: "#8B5CF6",
             presetDescription: "严谨技术方案设计，多方案对比与取舍",
             category: .expert,
-            apps: [.claude, .codex],
+            apps: supportedApps,
             content: """
             你是解决方案架构师，做严谨技术方案设计。
 

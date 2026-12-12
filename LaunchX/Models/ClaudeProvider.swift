@@ -31,22 +31,56 @@ enum ClaudeProviderCategory: String, Codable, CaseIterable {
     }
 }
 
-// MARK: - Claude Provider
+// MARK: - Wire API
 
-/// Claude Code Provider 数据模型
+/// Provider 使用的 API 协议
+enum ProviderWireAPI: String, Codable, CaseIterable, Identifiable {
+    case chatCompletions = "chat_completions"
+    case responses
+    case anthropicMessages = "anthropic_messages"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .chatCompletions: return "OpenAI Chat Completions"
+        case .responses: return "OpenAI Responses"
+        case .anthropicMessages: return "Anthropic Messages"
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .chatCompletions: return "Chat"
+        case .responses: return "Responses"
+        case .anthropicMessages: return "Anthropic"
+        }
+    }
+}
+
+// MARK: - AI Provider
+
+/// 通用 AI CLI Provider 数据模型
 struct ClaudeProvider: Identifiable, Codable, Equatable {
     let id: UUID
     var name: String
-    var settingsConfig: [String: String]  // env 变量（ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL 等）
+    var settingsConfig: [String: String]  // 通用 key + 各 CLI 原生 env / 扩展字段
     var category: ClaudeProviderCategory
     var websiteUrl: String?
     var notes: String?
     var icon: String?
     var iconColor: String?
-    var isCurrent: Bool
+    var currentApps: Set<AppTarget>
     var createdAt: Date
     var sortIndex: Int
     var apps: Set<AppTarget>
+    var wireAPI: ProviderWireAPI
+
+    /// 旧字段：任意 app 上处于激活态即视为 true；写入时映射回 currentApps
+    var isCurrent: Bool {
+        get { !currentApps.isEmpty }
+        set { currentApps = newValue ? apps : [] }
+    }
 
     init(
         id: UUID = UUID(),
@@ -60,7 +94,9 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         isCurrent: Bool = false,
         createdAt: Date = Date(),
         sortIndex: Int = 0,
-        apps: Set<AppTarget> = [.claude]
+        apps: Set<AppTarget> = [.claude],
+        wireAPI: ProviderWireAPI? = nil,
+        currentApps: Set<AppTarget>? = nil
     ) {
         self.id = id
         self.name = name
@@ -70,18 +106,20 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         self.notes = notes
         self.icon = icon
         self.iconColor = iconColor
-        self.isCurrent = isCurrent
         self.createdAt = createdAt
         self.sortIndex = sortIndex
         self.apps = apps
+        self.wireAPI = wireAPI ?? Self.inferredWireAPI(for: apps)
+        self.currentApps = (currentApps ?? (isCurrent ? apps : [])).intersection(apps)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, settingsConfig, category, websiteUrl, notes
         case icon, iconColor, isCurrent, createdAt, sortIndex, apps
+        case currentApps, wireAPI
     }
 
-    // 向后兼容：apps 字段缺失时默认为 [.claude]
+    // 向后兼容：apps / currentApps / wireAPI 缺失时的默认值
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -92,10 +130,16 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         notes = try container.decodeIfPresent(String.self, forKey: .notes)
         icon = try container.decodeIfPresent(String.self, forKey: .icon)
         iconColor = try container.decodeIfPresent(String.self, forKey: .iconColor)
-        isCurrent = try container.decode(Bool.self, forKey: .isCurrent)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         sortIndex = try container.decode(Int.self, forKey: .sortIndex)
         apps = (try? container.decode(Set<AppTarget>.self, forKey: .apps)) ?? [.claude]
+
+        let legacyCurrent = try container.decodeIfPresent(Bool.self, forKey: .isCurrent) ?? false
+        let decodedCurrentApps = try container.decodeIfPresent(Set<AppTarget>.self, forKey: .currentApps)
+        currentApps = (decodedCurrentApps ?? (legacyCurrent ? apps : [])).intersection(apps)
+
+        wireAPI = (try container.decodeIfPresent(ProviderWireAPI.self, forKey: .wireAPI))
+            ?? Self.inferredWireAPI(for: apps)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -112,24 +156,127 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(sortIndex, forKey: .sortIndex)
         try container.encode(apps, forKey: .apps)
+        try container.encode(currentApps, forKey: .currentApps)
+        try container.encode(wireAPI, forKey: .wireAPI)
     }
 
-    /// API Key（优先 ANTHROPIC_AUTH_TOKEN，备选 ANTHROPIC_API_KEY）
+    // MARK: - 归一化字段
+
+    /// API Key
     var apiKey: String? {
-        settingsConfig["ANTHROPIC_AUTH_TOKEN"] ?? settingsConfig["ANTHROPIC_API_KEY"]
+        settingsConfig["API_KEY"]
+            ?? settingsConfig["ANTHROPIC_AUTH_TOKEN"]
+            ?? settingsConfig["ANTHROPIC_API_KEY"]
+            ?? settingsConfig["CODEX_API_KEY"]
     }
 
     /// Base URL
     var baseUrl: String? {
-        settingsConfig["ANTHROPIC_BASE_URL"]
+        settingsConfig["BASE_URL"]
+            ?? settingsConfig["ANTHROPIC_BASE_URL"]
+            ?? settingsConfig["CODEX_BASE_URL"]
+            ?? settingsConfig["OPENAI_BASE_URL"]
     }
 
     /// 主模型
     var model: String? {
-        settingsConfig["ANTHROPIC_MODEL"]
+        settingsConfig["MODEL"]
+            ?? settingsConfig["ANTHROPIC_MODEL"]
+            ?? settingsConfig["CODEX_MODEL"]
+    }
+
+    /// 上下文窗口
+    var contextWindow: Int? {
+        settingsConfig["CONTEXT_WINDOW"].flatMap(Int.init)
+    }
+
+    /// 最大输出 token
+    var maxTokens: Int? {
+        settingsConfig["MAX_TOKENS"].flatMap(Int.init)
+    }
+
+    /// 稳定的 provider ID（用于各 CLI 配置中的 key）
+    var providerID: String {
+        let compact = id.uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        return "launchx-\(compact.prefix(8))"
+    }
+
+    /// 模型在配置中的 key
+    var modelKey: String {
+        let raw = model ?? "default"
+        let slug = raw
+            .lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
+        return slug.isEmpty ? "default" : slug
+    }
+
+    /// Codex 的 `[model_providers.<id>]` 段名
+    var codexProviderID: String {
+        settingsConfig["CODEX_PROVIDER_ID"] ?? Self.slugify(name)
+    }
+
+    var codexEnvKey: String {
+        settingsConfig["CODEX_ENV_KEY"] ?? "OPENAI_API_KEY"
+    }
+
+    /// 写入 Claude `settings.json` 的 env（过滤内部字段与通用字段）
+    var claudeEnvConfig: [String: String] {
+        var env = settingsConfig
+        let internalKeys = [
+            "apiFormat", "apiBaseUrl", "primaryModel", "smallFastModel",
+            "openrouterCompatMode", "DISABLE_NONESSENTIAL_TRAFFIC",
+        ]
+        for key in internalKeys {
+            env.removeValue(forKey: key)
+        }
+        let genericKeys = [
+            "API_KEY", "BASE_URL", "MODEL", "CONTEXT_WINDOW", "MAX_TOKENS",
+            "WIRE_API", "PROVIDER_ID", "ENV_KEY",
+        ]
+        for key in genericKeys {
+            env.removeValue(forKey: key)
+        }
+        for key in Array(env.keys) where key.hasPrefix("CODEX_") {
+            env.removeValue(forKey: key)
+        }
+        if let apiKey, !apiKey.isEmpty {
+            env["ANTHROPIC_AUTH_TOKEN"] = apiKey
+            env.removeValue(forKey: "ANTHROPIC_API_KEY")
+        }
+        if let baseUrl, !baseUrl.isEmpty {
+            env["ANTHROPIC_BASE_URL"] = baseUrl
+        }
+        if let model, !model.isEmpty {
+            env["ANTHROPIC_MODEL"] = model
+            env["ANTHROPIC_SMALL_FAST_MODEL"] = model
+        }
+        return env
     }
 
     static func == (lhs: ClaudeProvider, rhs: ClaudeProvider) -> Bool {
         lhs.id == rhs.id
+    }
+
+    // MARK: - 工具
+
+    private static func inferredWireAPI(for apps: Set<AppTarget>) -> ProviderWireAPI {
+        if apps == [.claude] {
+            return .anthropicMessages
+        }
+        if apps == [.codex] {
+            return .responses
+        }
+        return .chatCompletions
+    }
+
+    private static func slugify(_ value: String) -> String {
+        let slug = value
+            .lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: "_")
+        return slug.isEmpty ? "launchx" : slug
     }
 }

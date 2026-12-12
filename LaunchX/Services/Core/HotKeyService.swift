@@ -240,6 +240,27 @@ class HotKeyService: ObservableObject {
     /// Codex Switcher 快捷键 ID
     let codexHotKeyId: UInt32 = 9
 
+    /// AI CLI 快捷键统一回调
+    var onAIHotKeyPressed: ((AppTarget) -> Void)?
+    /// AI CLI 快捷键引用
+    var aiHotKeyRefs: [AppTarget: EventHotKeyRef] = [:]
+
+    /// 各 AI CLI 的快捷键 ID
+    func aiHotKeyID(for target: AppTarget) -> UInt32 {
+        switch target {
+        case .claude: return claudeCodeHotKeyId
+        case .codex: return codexHotKeyId
+        case .opencode: return 10
+        case .grok: return 11
+        case .hermes: return 12
+        case .pi: return 13
+        }
+    }
+
+    func aiTarget(for hotKeyID: UInt32) -> AppTarget? {
+        AppTarget.allCases.first { aiHotKeyID(for: $0) == hotKeyID }
+    }
+
     // MARK: - 私有属性
 
     let hotKeySignature: OSType
@@ -372,18 +393,10 @@ class HotKeyService: ObservableObject {
                 return noErr
             }
 
-            // 检查是否为 Claude Code Switcher 快捷键
-            if hotKeyID.id == claudeCodeHotKeyId {
+            // 检查是否为 AI CLI 快捷键（Claude / Codex / OpenCode / Grok / Hermes / Pi）
+            if let target = aiTarget(for: hotKeyID.id) {
                 DispatchQueue.main.async { [weak self] in
-                    self?.onClaudeCodeHotKeyPressed?()
-                }
-                return noErr
-            }
-
-            // 检查是否为 Codex Switcher 快捷键
-            if hotKeyID.id == codexHotKeyId {
-                DispatchQueue.main.async { [weak self] in
-                    self?.onCodexHotKeyPressed?()
+                    self?.onAIHotKeyPressed?(target)
                 }
                 return noErr
             }

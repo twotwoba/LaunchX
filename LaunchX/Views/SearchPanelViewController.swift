@@ -11,8 +11,7 @@ enum PanelMode: Equatable {
     case utility(identifier: String)     // 实用工具
     case bookmark                        // 书签搜索
     case twoFactorAuth                   // 2FA 验证码
-    case claudeCode                      // Claude Code Switcher
-    case codex                           // Codex Switcher
+    case aiTarget(AppTarget)             // AI CLI Switcher（Claude / Codex / OpenCode / Grok / Hermes / Pi）
 
     /// 是否不是普通搜索模式
     var isExtensionMode: Bool {
@@ -67,8 +66,7 @@ class SearchPanelViewController: NSViewController {
         }
         if isInBookmarkMode { return .bookmark }
         if isIn2FAMode { return .twoFactorAuth }
-        if isInClaudeCodeMode { return .claudeCode }
-        if isInCodexMode { return .codex }
+        if let target = activeAITarget { return .aiTarget(target) }
         return .search
     }
 
@@ -83,8 +81,10 @@ class SearchPanelViewController: NSViewController {
     var isInUtilityMode: Bool = false
     var isInBookmarkMode: Bool = false
     var isIn2FAMode: Bool = false
-    var isInClaudeCodeMode: Bool = false
-    var isInCodexMode: Bool = false
+    var activeAITarget: AppTarget? = nil
+
+    var isInClaudeCodeMode: Bool { activeAITarget == .claude }
+    var isInCodexMode: Bool { activeAITarget == .codex }
 
     // IDE 项目模式状态
     var currentIDEApp: SearchResult? = nil
@@ -455,6 +455,14 @@ class SearchPanelViewController: NSViewController {
             object: nil
         )
 
+        // 监听通用 AI CLI 模式入口（新 CLI）
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleEnterAITargetMode(_:)),
+            name: .enterAITargetMode,
+            object: nil
+        )
+
         // 监听提醒事项变更
         NotificationCenter.default.addObserver(
             self,
@@ -616,11 +624,7 @@ class SearchPanelViewController: NSViewController {
             restoreNormalModeUI()
             setPlaceholder("搜索应用或文档...")
 
-        case .claudeCode:
-            restoreNormalModeUI()
-            setPlaceholder("搜索应用或文档...")
-
-        case .codex:
+        case .aiTarget:
             restoreNormalModeUI()
             setPlaceholder("搜索应用或文档...")
 
@@ -636,8 +640,7 @@ class SearchPanelViewController: NSViewController {
         isInUtilityMode = false
         isInBookmarkMode = false
         isIn2FAMode = false
-        isInClaudeCodeMode = false
-        isInCodexMode = false
+        activeAITarget = nil
 
         searchField.stringValue = ""
         selectedIndex = 0

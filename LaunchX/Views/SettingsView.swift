@@ -20,6 +20,11 @@ struct SettingsView: View {
                     Label("工具管理", systemImage: "wrench.and.screwdriver")
                 }
 
+            AIManagementView()
+                .tabItem {
+                    Label("AI 管理", systemImage: "cpu")
+                }
+
             AdvancedExtensionsView()
                 .tabItem {
                     Label("高级扩展", systemImage: "sparkles")

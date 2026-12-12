@@ -9,8 +9,6 @@ enum AdvancedExtensionType: String, CaseIterable, Identifiable {
     case twoFactorAuth = "2FA 短信"
     case reminders = "提醒事项"
     case terminal = "终端"
-    case claudeCode = "Claude Code"
-    case codex = "Codex"
     case currency = "汇率换算"
 
     var id: String { rawValue }
@@ -28,11 +26,7 @@ enum AdvancedExtensionType: String, CaseIterable, Identifiable {
 
     /// 官方品牌 logo 的 asset 名（若有），优先于 SF Symbol 显示
     var iconImageName: String? {
-        switch self {
-        case .claudeCode: return "ClaudeLogo"
-        case .codex: return "OpenAILogo"
-        default: return nil
-        }
+        nil
     }
 
     /// macOS 自带应用的 bundle id（若用其 App 图标作为侧边栏图标）。优先级高于 SF Symbol，
@@ -72,8 +66,6 @@ enum AdvancedExtensionType: String, CaseIterable, Identifiable {
         case .twoFactorAuth: return "lock.shield.fill"
         case .terminal: return "terminal.fill"
         case .reminders: return "checklist"
-        case .claudeCode: return "cpu"
-        case .codex: return "terminal"
         case .currency: return "dollarsign.arrow.circlepath"
         }
     }
@@ -87,8 +79,6 @@ enum AdvancedExtensionType: String, CaseIterable, Identifiable {
         case .twoFactorAuth: return .green
         case .terminal: return Color(red: 0.22, green: 0.22, blue: 0.24)
         case .reminders: return .purple
-        case .claudeCode: return .brown
-        case .codex: return .green
         case .currency: return .teal
         }
     }
@@ -174,10 +164,6 @@ struct AdvancedExtensionsView: View {
             TerminalSettingsView()
         case .reminders:
             RemindersSettingsView()
-        case .claudeCode:
-            ClaudeCodeSettingsView()
-        case .codex:
-            CodexMainSettingsView()
         case .currency:
             CurrencySettingsView()
         }

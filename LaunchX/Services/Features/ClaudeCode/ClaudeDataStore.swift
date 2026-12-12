@@ -26,6 +26,7 @@ final class ClaudeDataStore {
     private var skillsFile: URL { claudeDir.appendingPathComponent("skills.json") }
     private var skillReposFile: URL { claudeDir.appendingPathComponent("skill_repos.json") }
     private var contextPromptsFile: URL { claudeDir.appendingPathComponent("context_prompts.json") }
+    private var managedMCPFile: URL { claudeDir.appendingPathComponent("managed_mcp.json") }
 
     private init() {
         let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -145,12 +146,36 @@ final class ClaudeDataStore {
         }
     }
 
+    // MARK: - 托管 MCP 名单
+
+    func loadManagedMCPNames() -> [AppTarget: Set<String>] {
+        queue.sync {
+            let raw = readJSON([String: [String]].self, from: managedMCPFile) ?? [:]
+            var result: [AppTarget: Set<String>] = [:]
+            for (key, names) in raw {
+                if let target = AppTarget(rawValue: key) {
+                    result[target] = Set(names)
+                }
+            }
+            return result
+        }
+    }
+
+    func saveManagedMCPNames(_ names: [AppTarget: Set<String>]) throws {
+        try queue.sync {
+            var raw: [String: [String]] = [:]
+            for (target, values) in names {
+                raw[target.rawValue] = values.sorted()
+            }
+            try writeJSON(raw, to: managedMCPFile)
+        }
+    }
+
     // MARK: - 备份操作
 
     /// 备份 Claude Code 的 settings.json
     func backupClaudeSettings() throws {
-        let claudeSettingsPath = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".claude/settings.json")
+        guard let claudeSettingsPath = CLITargetPaths.providerFile(for: .claude) else { return }
         guard fileManager.fileExists(atPath: claudeSettingsPath.path) else { return }
 
         let formatter = DateFormatter()
@@ -189,17 +214,13 @@ final class ClaudeDataStore {
     /// 文件不存在时静默跳过（返回 false）
     @discardableResult
     func backupContextFile(for app: AppTarget) throws -> Bool {
-        let source = contextFilePath(for: app)
+        guard let source = contextFilePath(for: app) else { return false }
         guard fileManager.fileExists(atPath: source.path) else { return false }
 
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd_HHmmss"
         let timestamp = formatter.string(from: Date())
-        let appTag: String
-        switch app {
-        case .claude: appTag = "claude"
-        case .codex: appTag = "codex"
-        }
+        let appTag = app.rawValue
         let backupFile = backupsDir.appendingPathComponent("context_\(appTag)_\(timestamp).md")
 
         try? fileManager.copyItem(at: source, to: backupFile)
@@ -217,7 +238,7 @@ final class ClaudeDataStore {
 
         // 按 app 分组，各自保留最近 10 个
         for app in AppTarget.allCases {
-            let appTag = app == .claude ? "claude" : "codex"
+            let appTag = app.rawValue
             let appFiles = files.filter { $0.lastPathComponent.contains("_\(appTag)_") }
             if appFiles.count > 10 {
                 for file in appFiles.dropFirst(10) {
@@ -231,12 +252,8 @@ final class ClaudeDataStore {
     /// 用于预设「取消适用某 app」时回退该 app 的指令文件。无备份时返回 false。
     @discardableResult
     func restoreLatestContextBackup(for app: AppTarget) throws -> Bool {
-        let dest = contextFilePath(for: app)
-        let appTag: String
-        switch app {
-        case .claude: appTag = "claude"
-        case .codex: appTag = "codex"
-        }
+        guard let dest = contextFilePath(for: app) else { return false }
+        let appTag = app.rawValue
 
         guard let backups = try? fileManager.contentsOfDirectory(
             at: backupsDir, includingPropertiesForKeys: nil),
@@ -266,11 +283,11 @@ final class ClaudeDataStore {
         }
     }
 
-    // MARK: - Codex 配置路径
+    // MARK: - 各 CLI 配置路径
 
     /// Codex 配置根目录
     var codexDir: URL {
-        fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+        CLITargetPaths.rootDirectory(for: .codex)
     }
 
     /// Codex config.toml 路径
@@ -285,27 +302,36 @@ final class ClaudeDataStore {
 
     /// Codex skills 目录路径（标准 Agent Skills 路径）
     var codexSkillsDir: URL {
-        fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".agents/skills")
+        CLITargetPaths.skillsWriteDirectory(for: .codex)
+    }
+
+    func providerFileURL(for target: AppTarget) -> URL? {
+        CLITargetPaths.providerFile(for: target)
+    }
+
+    func mcpFileURL(for target: AppTarget) -> URL? {
+        CLITargetPaths.mcpFile(for: target)
+    }
+
+    func skillsDirectory(for target: AppTarget) -> URL {
+        CLITargetPaths.skillsWriteDirectory(for: target)
     }
 
     // MARK: - 全局上下文指令文件路径
 
     /// Claude Code 全局上下文文件：~/.claude/CLAUDE.md
     var claudeContextFilePath: URL {
-        fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".claude/CLAUDE.md")
+        CLITargetPaths.contextFile(for: .claude)!
     }
 
     /// Codex 全局上下文文件：~/.codex/AGENTS.md
     var codexContextFilePath: URL {
-        fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".codex/AGENTS.md")
+        CLITargetPaths.contextFile(for: .codex)!
     }
 
-    /// 按应用返回对应的全局上下文文件路径
-    func contextFilePath(for app: AppTarget) -> URL {
-        switch app {
-        case .claude: return claudeContextFilePath
-        case .codex: return codexContextFilePath
-        }
+    /// 按应用返回对应的全局上下文文件路径；Hermes 无全局上下文文件
+    func contextFilePath(for app: AppTarget) -> URL? {
+        CLITargetPaths.contextFile(for: app)
     }
 
     // MARK: - Codex 配置读写

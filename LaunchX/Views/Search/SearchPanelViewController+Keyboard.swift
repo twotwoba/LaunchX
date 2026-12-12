@@ -31,7 +31,7 @@ extension SearchPanelViewController {
                 return event
             }
             if (isInIDEProjectMode || isInFolderOpenMode || isInWebLinkQueryMode || isInUtilityMode
-                || isInBookmarkMode || isIn2FAMode || isInClaudeCodeMode || isInCodexMode)
+                || isInBookmarkMode || isIn2FAMode || activeAITarget != nil)
                 && searchField.stringValue.isEmpty
             {
                 if isInIDEProjectMode {
@@ -46,10 +46,8 @@ extension SearchPanelViewController {
                     exitBookmarkMode()
                 } else if isIn2FAMode {
                     exit2FAMode()
-                } else if isInClaudeCodeMode {
-                    exitClaudeCodeMode()
-                } else if isInCodexMode {
-                    exitCodexMode()
+                } else if activeAITarget != nil {
+                    exitAIMode()
                 }
                 return nil
             }
@@ -57,7 +55,7 @@ extension SearchPanelViewController {
         case 48:  // Tab - 进入 IDE 项目模式、文件夹打开模式、网页直达 Query 模式或书签模式
             if isComposing { return event }
             if !isInIDEProjectMode && !isInFolderOpenMode && !isInWebLinkQueryMode
-                && !isInBookmarkMode && !isIn2FAMode && !isInClaudeCodeMode && !isInCodexMode
+                && !isInBookmarkMode && !isIn2FAMode && activeAITarget == nil
             {
                 // 检查当前选中项是否有扩展功能
                 guard results.indices.contains(selectedIndex) else {
@@ -87,6 +85,12 @@ extension SearchPanelViewController {
                 // 检查是否为 Codex 入口
                 if item.isCodexEntry {
                     enterCodexMode()
+                    return nil
+                }
+
+                // 新 AI CLI 入口
+                if let target = item.aiEntryTarget {
+                    enterAIMode(target)
                     return nil
                 }
 
@@ -176,12 +180,8 @@ extension SearchPanelViewController {
                 exitUtilityMode()
                 return nil
             }
-            if isInClaudeCodeMode {
-                exitClaudeCodeMode()
-                return nil
-            }
-            if isInCodexMode {
-                exitCodexMode()
+            if activeAITarget != nil {
+                exitAIMode()
                 return nil
             }
             PanelManager.shared.hidePanel()

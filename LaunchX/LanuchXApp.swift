@@ -423,20 +423,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // 设置 Claude Code 快捷键回调
-        HotKeyService.shared.onClaudeCodeHotKeyPressed = {
-            let settings = ClaudeCodeSwitcherSettings.load()
+        // 设置 AI CLI 快捷键回调（Claude / Codex / OpenCode / Grok / Hermes / Pi）
+        HotKeyService.shared.onAIHotKeyPressed = { target in
+            let settings = AITargetSwitcherSettings.load(for: target)
             guard settings.isEnabled else { return }
             PanelManager.shared.showPanel()
-            NotificationCenter.default.post(name: .init("enterClaudeCodeModeDirectly"), object: nil)
-        }
-
-        // 设置 Codex 快捷键回调
-        HotKeyService.shared.onCodexHotKeyPressed = {
-            let settings = CodexSwitcherSettings.load()
-            guard settings.isEnabled else { return }
-            PanelManager.shared.showPanel()
-            NotificationCenter.default.post(name: .init("enterCodexModeDirectly"), object: nil)
+            NotificationCenter.default.post(
+                name: .enterAITargetMode,
+                object: nil,
+                userInfo: ["target": target.rawValue]
+            )
         }
 
         // 设置选词翻译快捷键回调

@@ -49,19 +49,18 @@ final class AppOpenerTests: XCTestCase {
     /// 后台线程调用：立即返回 true（不等执行完成），request 被派发到主线程执行
     func testDispatchFromBackgroundReturnsImmediatelyAndHopsToMain() {
         let executedOnMain = expectation(description: "request executed on main thread")
-        let returnedBeforeExecution = LockedFlag()
+        let returned = DispatchSemaphore(value: 0)
 
         DispatchQueue.global(qos: .userInitiated).async {
             let returnValue = AppOpener.dispatchToMain {
+                // 等待后台调用方返回后再断言，避免主队列空闲时出现调度竞态
+                returned.wait()
                 XCTAssertTrue(Thread.isMainThread, "非主线程调用的 request 应回到主线程执行")
-                XCTAssertTrue(
-                    returnedBeforeExecution.isSet,
-                    "request 执行时调用方早已返回（未被阻塞等待）")
                 executedOnMain.fulfill()
             }
 
             XCTAssertTrue(returnValue)
-            returnedBeforeExecution.set()  // dispatchToMain 已返回，request 尚未执行
+            returned.signal()
         }
 
         wait(for: [executedOnMain], timeout: 5)

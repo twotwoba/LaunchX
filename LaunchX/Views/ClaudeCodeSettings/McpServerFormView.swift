@@ -5,9 +5,11 @@ struct McpServerFormView: View {
     @Binding var isPresented: Bool
     @StateObject private var service = ClaudeMcpService.shared
     var editingServer: McpServer?
+    var target: AppTarget = .claude
 
     @State private var name: String = ""
     @State private var configJson: String = ""
+    @State private var apps: Set<AppTarget> = []
     @State private var errorMessage: String?
 
     var body: some View {
@@ -36,6 +38,15 @@ struct McpServerFormView: View {
                     TextField("例如：filesystem", text: $name)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 12))
+                }
+
+                // 目标 CLI
+                HStack(spacing: 8) {
+                    Text("应用")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 36, alignment: .trailing)
+                    AppTargetPickerView(apps: $apps, compact: true)
+                    Spacer()
                 }
 
                 // JSON 配置
@@ -97,10 +108,11 @@ struct McpServerFormView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
         }
-        .frame(width: 480, height: 400)
+        .frame(width: 480, height: 440)
         .onAppear {
             if let server = editingServer {
                 name = server.name
+                apps = server.apps
                 let dict = server.serverConfig.mapValues { $0.value }
                 if let data = try? JSONSerialization.data(
                     withJSONObject: dict, options: [.prettyPrinted, .sortedKeys]),
@@ -109,6 +121,7 @@ struct McpServerFormView: View {
                     configJson = str
                 }
             } else {
+                apps = [target]
                 configJson = """
                     {
                       "args": [
@@ -160,6 +173,7 @@ struct McpServerFormView: View {
             var updated = existing
             updated.name = name
             updated.serverConfig = config
+            updated.apps = apps
             do {
                 try service.updateServer(updated)
             } catch {
@@ -167,7 +181,7 @@ struct McpServerFormView: View {
                 return
             }
         } else {
-            let server = McpServer(name: name, serverConfig: config)
+            let server = McpServer(name: name, serverConfig: config, apps: apps)
             do {
                 guard try service.addServer(server) == nil else {
                     return

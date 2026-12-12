@@ -1,15 +1,23 @@
 import SwiftUI
 
 /// 应用目标选择器组件
-/// 显示 Claude Code / Codex 的可切换图标，用于控制配置项同步到哪些应用
+/// 控制配置项同步到哪些 AI CLI
 struct AppTargetPickerView: View {
     @Binding var apps: Set<AppTarget>
     var compact: Bool = false
+    var allowedTargets: [AppTarget] = AppTarget.allCases
 
     var body: some View {
         HStack(spacing: compact ? 4 : 8) {
-            ForEach(AppTarget.allCases, id: \.self) { app in
+            ForEach(allowedTargets, id: \.self) { app in
                 appButton(for: app)
+            }
+        }
+        .onChange(of: allowedTargets) { _, newValue in
+            let allowed = Set(newValue)
+            apps = apps.intersection(allowed)
+            if apps.isEmpty, let first = newValue.first {
+                apps = [first]
             }
         }
     }

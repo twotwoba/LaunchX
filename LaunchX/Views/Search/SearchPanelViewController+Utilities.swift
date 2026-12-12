@@ -939,6 +939,12 @@ extension SearchPanelViewController {
             return
         }
 
+        // 新 AI CLI 入口
+        if let target = item.aiEntryTarget {
+            enterAIMode(target)
+            return
+        }
+
         // Claude Code 入口：进入 Claude Code Switcher 模式
         if item.isClaudeCodeEntry {
             enterClaudeCodeMode()
@@ -951,15 +957,9 @@ extension SearchPanelViewController {
             return
         }
 
-        // Claude Code 模式：处理选中项（切换 Provider/MCP/Skill）
-        if isInClaudeCodeMode, item.isClaudeCodeItem {
-            handleClaudeCodeItemSelected(item)
-            return
-        }
-
-        // Codex 模式：处理选中项（切换 Provider/MCP/Skill）
-        if isInCodexMode, item.isClaudeCodeItem {
-            handleCodexItemSelected(item)
+        // AI CLI 模式：处理选中项（切换 Provider/MCP/Skill）
+        if let target = activeAITarget, item.isClaudeCodeItem {
+            handleAIItemSelected(item, target: target)
             return
         }
 

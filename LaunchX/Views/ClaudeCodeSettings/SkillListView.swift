@@ -2,9 +2,19 @@ import SwiftUI
 
 /// Skills 列表视图
 struct SkillListView: View {
+    var target: AppTarget = .claude
+
     @StateObject private var service = ClaudeSkillService.shared
     @State private var selectedTab: SkillTab = .installed
     @State private var showingRepoSettings = false
+
+    private var targetSkills: [ClaudeSkill] {
+        service.skills.filter { $0.apps.contains(target) }
+    }
+
+    private var applicableRepos: [SkillRepo] {
+        service.repos.filter { $0.isEnabled && $0.apps.contains(target) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,7 +31,7 @@ struct SkillListView: View {
                 Spacer()
 
                 if selectedTab == .discover {
-                    Button(action: { Task { await service.discoverSkills() } }) {
+                    Button(action: { Task { await service.discoverSkills(for: target) } }) {
                         HStack(spacing: 4) {
                             if service.isLoading {
                                 ProgressView()
@@ -38,14 +48,14 @@ struct SkillListView: View {
 
                 if selectedTab == .installed {
                     Button(action: {
-                        let unmanaged = service.scanUnmanagedSkills()
+                        let unmanaged = service.scanUnmanagedSkills(for: target)
                         for skill in unmanaged {
-                            try? service.importSkill(skill)
+                            try? service.importSkill(skill, for: target)
                         }
                     }) {
                         HStack(spacing: 4) {
                             Image(systemName: "square.and.arrow.down")
-                            Text("从 Claude 导入")
+                            Text("从 \(target.displayName) 导入")
                         }
                         .font(.system(size: 12))
                     }
@@ -73,7 +83,7 @@ struct SkillListView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .sheet(isPresented: $showingRepoSettings) {
-            SkillRepoSettingsView(isPresented: $showingRepoSettings)
+            SkillRepoSettingsView(isPresented: $showingRepoSettings, target: target)
         }
         .onAppear {
             service.initDefaultRepos()
@@ -84,7 +94,7 @@ struct SkillListView: View {
 
     private var installedListView: some View {
         Group {
-            if service.skills.isEmpty {
+            if targetSkills.isEmpty {
                 VStack(spacing: 12) {
                     Spacer()
                     Image(systemName: "wand.and.stars")
@@ -101,7 +111,7 @@ struct SkillListView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(service.skills) { skill in
+                        ForEach(targetSkills) { skill in
                             SkillRowView(
                                 skill: skill,
                                 onToggle: {
@@ -130,7 +140,7 @@ struct SkillListView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 40))
                         .foregroundColor(.secondary)
-                    Text(service.repos.isEmpty ? "请先添加 Skill 仓库" : "点击「刷新」发现可用 Skills")
+                    Text(applicableRepos.isEmpty ? "请先在齿轮中添加适用于 \(target.displayName) 的 Skill 仓库" : "点击「刷新」发现可用 Skills")
                         .foregroundColor(.secondary)
                     Spacer()
                 }
@@ -143,8 +153,8 @@ struct SkillListView: View {
                                 skill: discovered,
                                 onInstall: {
                                     Task {
-                                        try? await service.installSkill(discovered)
-                                        await service.discoverSkills()
+                                        try? await service.installSkill(discovered, for: target)
+                                        await service.discoverSkills(for: target)
                                     }
                                 }
                             )

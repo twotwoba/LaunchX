@@ -6,6 +6,7 @@ enum ContextSwitchError: LocalizedError {
     case promptNotFound
     case writeFailed(Error)
     case persistFailed(Error)
+    case unsupportedTarget(AppTarget)
 
     var errorDescription: String? {
         switch self {
@@ -15,6 +16,8 @@ enum ContextSwitchError: LocalizedError {
             return "写入全局上下文文件失败：\(error.localizedDescription)"
         case .persistFailed(let error):
             return "保存上下文预设数据失败：\(error.localizedDescription)"
+        case .unsupportedTarget(let target):
+            return "\(target.displayName) 不支持全局上下文提示词"
         }
     }
 }
@@ -31,14 +34,19 @@ final class ContextPromptService: ObservableObject {
 
     @Published var prompts: [ContextPrompt] = []
 
+    /// 指定 CLI 当前激活的上下文预设
+    func currentPrompt(for target: AppTarget) -> ContextPrompt? {
+        prompts.first { $0.currentApps.contains(target) }
+    }
+
     /// 当前激活的 Claude 上下文预设
     var currentClaudePrompt: ContextPrompt? {
-        prompts.first { $0.currentApps.contains(.claude) }
+        currentPrompt(for: .claude)
     }
 
     /// 当前激活的 Codex 上下文预设
     var currentCodexPrompt: ContextPrompt? {
-        prompts.first { $0.currentApps.contains(.codex) }
+        currentPrompt(for: .codex)
     }
 
     /// 写入全局指令文件末尾的管理标记前缀（用于识别 LaunchX 托管的文件）
@@ -66,6 +74,9 @@ final class ContextPromptService: ObservableObject {
     /// 切换到指定上下文预设（按 app 独立激活，不影响其它 app 的当前激活项）。
     /// - Parameter app: 用户当前操作的应用上下文（来自所在面板）。
     func switchPrompt(to target: ContextPrompt, for app: AppTarget) throws {
+        guard app.supportsContextPrompt else {
+            throw ContextSwitchError.unsupportedTarget(app)
+        }
         // 目标必须适用于该 app
         guard target.apps.contains(app) else {
             throw ContextSwitchError.promptNotFound
@@ -179,17 +190,25 @@ final class ContextPromptService: ObservableObject {
     /// 原子写入全局上下文指令文件，并在正文末尾追加不可见管理标记。
     /// 写入前 SHALL 先备份已有文件（无论是否托管），避免丢失用户内容。
     func writeContextFile(content: String, promptId: UUID, for app: AppTarget) throws {
-        let path = store.contextFilePath(for: app)
-
-        // 写入前备份已有文件（托管与非托管均备份，便于撤销 & 保护用户内容）
-        if fileManager.fileExists(atPath: path.path) {
-            _ = try? store.backupContextFile(for: app)
+        guard let path = store.contextFilePath(for: app) else {
+            throw ContextSwitchError.unsupportedTarget(app)
         }
 
-        // 确保父目录存在
-        try fileManager.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        switch app {
+        case .opencode, .pi:
+            try writeManagedBlock(content: content, promptId: promptId, to: path)
+        default:
+            try writeWholeFile(content: content, promptId: promptId, to: path)
+        }
+    }
 
-        // 组装正文 + 末尾管理标记
+    /// 整文件替换（Claude / Codex / Grok 专用 rules 文件）
+    private func writeWholeFile(content: String, promptId: UUID, to path: URL) throws {
+        // 写入前备份已有文件（托管与非托管均备份，便于撤销 & 保护用户内容）
+        if fileManager.fileExists(atPath: path.path) {
+            _ = try? store.backupContextFile(for: app(for: path))
+        }
+
         let marker = "<!-- managed-by: launchx-context-prompt; id: \(promptId.uuidString) -->"
         var fullContent = content
         if !fullContent.isEmpty && !fullContent.hasSuffix("\n") {
@@ -197,22 +216,40 @@ final class ContextPromptService: ObservableObject {
         }
         fullContent += "\n\(marker)\n"
 
-        guard let data = fullContent.data(using: .utf8) else { return }
+        try ConfigFileIO.writeText(fullContent, to: path)
+    }
 
-        // 原子写入：临时文件 + replaceItemAt（存在）/ moveItem（不存在）
-        let tempPath = path.deletingLastPathComponent()
-            .appendingPathComponent(".tmp_context_\(UUID().uuidString)")
-        do {
-            try data.write(to: tempPath, options: [])
-            if fileManager.fileExists(atPath: path.path) {
-                _ = try? fileManager.replaceItemAt(path, withItemAt: tempPath)
-            } else {
-                try fileManager.moveItem(at: tempPath, to: path)
-            }
-        } catch {
-            try? fileManager.removeItem(at: tempPath)
-            throw error
+    /// 管理块写入（OpenCode / Pi 的 AGENTS.md，保留用户已有内容）
+    private func writeManagedBlock(content: String, promptId: UUID, to path: URL) throws {
+        if fileManager.fileExists(atPath: path.path) {
+            _ = try? store.backupContextFile(for: app(for: path))
         }
+
+        let begin = "<!-- launchx:begin id:\(promptId.uuidString) -->"
+        let end = "<!-- launchx:end -->"
+        let block = "\(begin)\n\(content)\n\(end)"
+
+        let existing = ConfigFileIO.readText(path) ?? ""
+        let updated: String
+        if let beginRange = existing.range(of: "<!-- launchx:begin"),
+           let endRange = existing.range(of: "<!-- launchx:end -->", range: beginRange.lowerBound..<existing.endIndex) {
+            updated = existing.replacingCharacters(in: beginRange.lowerBound..<endRange.upperBound, with: block)
+        } else {
+            var base = existing
+            if !base.isEmpty && !base.hasSuffix("\n") {
+                base += "\n"
+            }
+            if !base.isEmpty {
+                base += "\n"
+            }
+            updated = base + block + "\n"
+        }
+
+        try ConfigFileIO.writeText(updated, to: path)
+    }
+
+    private func app(for path: URL) -> AppTarget {
+        AppTarget.allCases.first { CLITargetPaths.contextFile(for: $0)?.path == path.path } ?? .claude
     }
 
     /// 检测文件是否由 LaunchX 托管（含管理标记）
@@ -221,6 +258,6 @@ final class ContextPromptService: ObservableObject {
               let text = try? String(contentsOf: path, encoding: .utf8) else {
             return false
         }
-        return text.contains(Self.managedMarkerPrefix)
+        return text.contains(Self.managedMarkerPrefix) || text.contains("<!-- launchx:begin")
     }
 }

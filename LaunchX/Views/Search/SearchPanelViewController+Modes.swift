@@ -826,15 +826,8 @@ extension SearchPanelViewController {
             twoFAResults = []
         }
 
-        // 清理 Claude Code 模式
-        if isInClaudeCodeMode {
-            isInClaudeCodeMode = false
-        }
-
-        // 清理 Codex 模式
-        if isInCodexMode {
-            isInCodexMode = false
-        }
+        // 清理 AI CLI Switcher 模式
+        activeAITarget = nil
 
         // 恢复 UI
         restoreNormalModeUI()
@@ -1468,43 +1461,55 @@ extension SearchPanelViewController {
         resetState()
     }
 
-    // MARK: - Claude Code Switcher 模式
+    // MARK: - AI CLI Switcher 模式
 
-    /// 直接进入 Claude Code Switcher 模式（由快捷键触发）
     @objc func handleEnterClaudeCodeModeDirectly() {
         PanelManager.shared.showPanel()
-        enterClaudeCodeMode()
+        enterAIMode(.claude)
     }
 
-    /// 进入 Claude Code Switcher 模式
-    func enterClaudeCodeMode() {
-        // 如果在其他扩展模式中，先清理
-        if isInAnyExtensionMode && !isInClaudeCodeMode {
+    @objc func handleEnterCodexModeDirectly() {
+        PanelManager.shared.showPanel()
+        enterAIMode(.codex)
+    }
+
+    @objc func handleEnterAITargetMode(_ notification: Notification) {
+        guard let raw = notification.userInfo?["target"] as? String,
+              let target = AppTarget(rawValue: raw) else { return }
+        PanelManager.shared.showPanel()
+        enterAIMode(target)
+    }
+
+    func enterClaudeCodeMode() { enterAIMode(.claude) }
+    func enterCodexMode() { enterAIMode(.codex) }
+
+    /// 进入指定 AI CLI 的 Switcher 模式
+    func enterAIMode(_ target: AppTarget) {
+        if isInAnyExtensionMode && activeAITarget != target {
             cleanupAllExtensionModes()
         }
 
-        isInClaudeCodeMode = true
-        updateClaudeCodeModeUI()
-        loadClaudeCodeItems()
+        activeAITarget = target
+        clearInlinePreview()
+        setPlaceholder("搜索 \(target.displayName) 的 Provider / 上下文 / MCP / Skills...")
+        loadAIItems(for: target)
 
         searchField.stringValue = ""
         view.window?.makeFirstResponder(searchField)
     }
 
-    /// 更新 Claude Code Switcher 模式 UI
     func updateClaudeCodeModeUI() {
-        // 清理普通模式遗留的内联预览(计算器 ghost / 币种胶囊,胶囊会隐藏结果列表)
         clearInlinePreview()
         setPlaceholder("搜索 Provider / 上下文 / MCP / Skills...")
     }
 
     /// 加载 Claude Code 项目列表
-    func loadClaudeCodeItems() {
+    func loadAIItems(for target: AppTarget) {
         var items: [SearchResult] = []
 
         // Provider 分组（仅 Claude Code）
-        let providers = ClaudeProviderService.shared.providers.filter { $0.apps.contains(.claude) }
-        let currentProviderId = ClaudeProviderService.shared.currentClaudeProvider?.id
+        let providers = ClaudeProviderService.shared.providers.filter { $0.apps.contains(target) }
+        let currentProviderId = ClaudeProviderService.shared.currentProvider(for: target)?.id
 
         let providerHeaderIcon =
             NSImage(systemSymbolName: "server.rack", accessibilityDescription: "Provider")
@@ -1551,44 +1556,46 @@ extension SearchPanelViewController {
                 ))
         }
 
-        // 上下文分组（仅 Claude Code）
-        let ctxPrompts = ContextPromptService.shared.prompts.filter { $0.apps.contains(.claude) }
-        let currentCtxPromptId = ContextPromptService.shared.currentClaudePrompt?.id
+        // 上下文分组
+        if target.supportsContextPrompt {
+            let ctxPrompts = ContextPromptService.shared.prompts.filter { $0.apps.contains(target) }
+            let currentCtxPromptId = ContextPromptService.shared.currentPrompt(for: target)?.id
 
-        let ctxHeaderIcon =
-            NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "上下文")
-            ?? NSImage()
-        ctxHeaderIcon.size = NSSize(width: 32, height: 32)
-
-        items.append(
-            SearchResult(
-                name: "上下文",
-                path: "",
-                icon: ctxHeaderIcon,
-                isDirectory: false,
-                isSectionHeader: true
-            ))
-
-        for prompt in ctxPrompts {
-            let isActive = prompt.id == currentCtxPromptId
-            let icon = makeClaudeCodeIcon(isActive: isActive)
-            icon.size = NSSize(width: 32, height: 32)
+            let ctxHeaderIcon =
+                NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "上下文")
+                ?? NSImage()
+            ctxHeaderIcon.size = NSSize(width: 32, height: 32)
 
             items.append(
                 SearchResult(
-                    name: prompt.name,
+                    name: "上下文",
                     path: "",
-                    icon: icon,
+                    icon: ctxHeaderIcon,
                     isDirectory: false,
-                    displayAlias: isActive ? "当前" : nil,
-                    isClaudeCodeItem: true,
-                    claudeCodeItemType: .contextPrompt,
-                    claudeCodeItemId: prompt.id.uuidString
+                    isSectionHeader: true
                 ))
+
+            for prompt in ctxPrompts {
+                let isActive = prompt.id == currentCtxPromptId
+                let icon = makeClaudeCodeIcon(isActive: isActive)
+                icon.size = NSSize(width: 32, height: 32)
+
+                items.append(
+                    SearchResult(
+                        name: prompt.name,
+                        path: "",
+                        icon: icon,
+                        isDirectory: false,
+                        displayAlias: isActive ? "当前" : nil,
+                        isClaudeCodeItem: true,
+                        claudeCodeItemType: .contextPrompt,
+                        claudeCodeItemId: prompt.id.uuidString
+                    ))
+            }
         }
 
         // MCP 分组（仅 Claude Code）
-        let mcpServers = ClaudeMcpService.shared.servers.filter { $0.apps.contains(.claude) }
+        let mcpServers = ClaudeMcpService.shared.servers.filter { $0.apps.contains(target) }
 
         let mcpHeaderIcon =
             NSImage(systemSymbolName: "link.circle", accessibilityDescription: "MCP")
@@ -1635,7 +1642,7 @@ extension SearchPanelViewController {
         }
 
         // Skills 分组（仅 Claude Code）
-        let skills = ClaudeSkillService.shared.skills.filter { $0.apps.contains(.claude) }
+        let skills = ClaudeSkillService.shared.skills.filter { $0.apps.contains(target) }
 
         let skillHeaderIcon =
             NSImage(systemSymbolName: "star.circle", accessibilityDescription: "Skills")
@@ -1701,11 +1708,11 @@ extension SearchPanelViewController {
     }
 
     /// 在 Claude Code 模式中搜索过滤
-    func filterClaudeCodeItems(query: String) {
-        guard isInClaudeCodeMode else { return }
+    func filterAIItems(query: String, target: AppTarget) {
+        guard activeAITarget == target else { return }
 
         if query.isEmpty {
-            loadClaudeCodeItems()
+            loadAIItems(for: target)
             return
         }
 
@@ -1715,9 +1722,9 @@ extension SearchPanelViewController {
 
         // Provider 过滤（仅 Claude Code）
         let providers = ClaudeProviderService.shared.providers.filter {
-            $0.apps.contains(.claude) && $0.name.lowercased().contains(queryLower)
+            $0.apps.contains(target) && $0.name.lowercased().contains(queryLower)
         }
-        let currentProviderId = ClaudeProviderService.shared.currentClaudeProvider?.id
+        let currentProviderId = ClaudeProviderService.shared.currentProvider(for: target)?.id
 
         if !providers.isEmpty {
             let providerHeaderIcon =
@@ -1756,38 +1763,40 @@ extension SearchPanelViewController {
             }
         }
 
-        // 上下文过滤（仅 Claude Code）
-        let ctxPrompts = ContextPromptService.shared.prompts.filter {
-            $0.apps.contains(.claude) && $0.name.lowercased().contains(queryLower)
-        }
-        let currentCtxPromptId = ContextPromptService.shared.currentClaudePrompt?.id
+        // 上下文过滤
+        if target.supportsContextPrompt {
+            let ctxPrompts = ContextPromptService.shared.prompts.filter {
+                $0.apps.contains(target) && $0.name.lowercased().contains(queryLower)
+            }
+            let currentCtxPromptId = ContextPromptService.shared.currentPrompt(for: target)?.id
 
-        if !ctxPrompts.isEmpty {
-            let ctxHeaderIcon =
-                NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "上下文")
-                ?? NSImage()
-            ctxHeaderIcon.size = NSSize(width: 32, height: 32)
-            items.append(
-                SearchResult(
-                    name: "上下文", path: "", icon: ctxHeaderIcon,
-                    isDirectory: false, isSectionHeader: true))
-
-            for prompt in ctxPrompts {
-                let isActive = prompt.id == currentCtxPromptId
-                let icon = makeClaudeCodeIcon(isActive: isActive)
-                icon.size = NSSize(width: 32, height: 32)
+            if !ctxPrompts.isEmpty {
+                let ctxHeaderIcon =
+                    NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "上下文")
+                    ?? NSImage()
+                ctxHeaderIcon.size = NSSize(width: 32, height: 32)
                 items.append(
                     SearchResult(
-                        name: prompt.name, path: "", icon: icon,
-                        isDirectory: false, displayAlias: isActive ? "当前" : nil,
-                        isClaudeCodeItem: true, claudeCodeItemType: .contextPrompt,
-                        claudeCodeItemId: prompt.id.uuidString))
+                        name: "上下文", path: "", icon: ctxHeaderIcon,
+                        isDirectory: false, isSectionHeader: true))
+
+                for prompt in ctxPrompts {
+                    let isActive = prompt.id == currentCtxPromptId
+                    let icon = makeClaudeCodeIcon(isActive: isActive)
+                    icon.size = NSSize(width: 32, height: 32)
+                    items.append(
+                        SearchResult(
+                            name: prompt.name, path: "", icon: icon,
+                            isDirectory: false, displayAlias: isActive ? "当前" : nil,
+                            isClaudeCodeItem: true, claudeCodeItemType: .contextPrompt,
+                            claudeCodeItemId: prompt.id.uuidString))
+                }
             }
         }
 
         // MCP 过滤（仅 Claude Code）
         let mcpServers = ClaudeMcpService.shared.servers.filter {
-            $0.apps.contains(.claude) && $0.name.lowercased().contains(queryLower)
+            $0.apps.contains(target) && $0.name.lowercased().contains(queryLower)
         }
 
         if !mcpServers.isEmpty {
@@ -1828,7 +1837,7 @@ extension SearchPanelViewController {
 
         // Skills 过滤（仅 Claude Code）
         let skills = ClaudeSkillService.shared.skills.filter {
-            $0.apps.contains(.claude) && $0.name.lowercased().contains(queryLower)
+            $0.apps.contains(target) && $0.name.lowercased().contains(queryLower)
         }
 
         if !skills.isEmpty {
@@ -1912,7 +1921,7 @@ extension SearchPanelViewController {
     }
 
     /// 处理 Claude Code 模式中的选中项
-    func handleClaudeCodeItemSelected(_ item: SearchResult) {
+    func handleAIItemSelected(_ item: SearchResult, target: AppTarget) {
         guard item.isClaudeCodeItem, let itemType = item.claudeCodeItemType,
             let itemIdStr = item.claudeCodeItemId,
             let itemUUID = UUID(uuidString: itemIdStr)
@@ -1927,7 +1936,7 @@ extension SearchPanelViewController {
                 })
             else { return }
             do {
-                try ClaudeProviderService.shared.switchProvider(to: provider)
+                try ClaudeProviderService.shared.switchProvider(to: provider, for: target)
             } catch {
                 print("Claude Code Switcher: 切换 Provider 失败: \(error)")
             }
@@ -1952,12 +1961,12 @@ extension SearchPanelViewController {
                 })
             else { return }
             do {
-                try ContextPromptService.shared.switchPrompt(to: prompt, for: .claude)
+                try ContextPromptService.shared.switchPrompt(to: prompt, for: target)
             } catch {
                 print("Claude Code Switcher: 切换上下文失败: \(error)")
             }
             // 就地更新所有上下文行的图标和状态
-            let activePromptId = ContextPromptService.shared.currentClaudePrompt?.id
+            let activePromptId = ContextPromptService.shared.currentPrompt(for: target)?.id
             var ctxRowsToReload: [Int] = []
             for i in results.indices {
                 guard results[i].claudeCodeItemType == .contextPrompt,
@@ -2016,460 +2025,27 @@ extension SearchPanelViewController {
         }
     }
 
-    /// 退出 Claude Code Switcher 模式
-    func exitClaudeCodeMode() {
-        guard isInClaudeCodeMode else { return }
+    /// 退出 AI CLI Switcher 模式
+    func exitAIMode() {
+        guard activeAITarget != nil else { return }
 
-        isInClaudeCodeMode = false
-
-        // 恢复 UI
+        activeAITarget = nil
         restoreNormalModeUI()
-
-        // 恢复搜索状态
         searchField.stringValue = ""
         setPlaceholder("搜索应用或文档...")
         resetState()
     }
 
-    // MARK: - Codex Switcher 模式
+    func exitClaudeCodeMode() { exitAIMode() }
+    func exitCodexMode() { exitAIMode() }
 
-    /// 直接进入 Codex Switcher 模式（由快捷键触发）
-    @objc func handleEnterCodexModeDirectly() {
-        PanelManager.shared.showPanel()
-        enterCodexMode()
-    }
+    // MARK: - 兼容旧入口
 
-    /// 进入 Codex Switcher 模式
-    func enterCodexMode() {
-        if isInAnyExtensionMode && !isInCodexMode {
-            cleanupAllExtensionModes()
-        }
-
-        isInCodexMode = true
-        // 清理普通模式遗留的内联预览(计算器 ghost / 币种胶囊,胶囊会隐藏结果列表)
-        clearInlinePreview()
-        setPlaceholder("搜索 Provider / 上下文 / MCP / Skills...")
-        loadCodexItems()
-
-        searchField.stringValue = ""
-        view.window?.makeFirstResponder(searchField)
-    }
-
-    /// 加载 Codex 项目列表
-    func loadCodexItems() {
-        var items: [SearchResult] = []
-
-        // Provider 分组（仅 Codex）
-        let providers = ClaudeProviderService.shared.providers.filter { $0.apps.contains(.codex) }
-        let currentProviderId = ClaudeProviderService.shared.currentCodexProvider?.id
-
-        let providerHeaderIcon =
-            NSImage(systemSymbolName: "server.rack", accessibilityDescription: "Provider")
-            ?? NSImage()
-        providerHeaderIcon.size = NSSize(width: 32, height: 32)
-
-        items.append(
-            SearchResult(
-                name: "Provider",
-                path: "",
-                icon: providerHeaderIcon,
-                isDirectory: false,
-                isSectionHeader: true
-            ))
-
-        for provider in providers {
-            let isActive = provider.id == currentProviderId
-            let icon = makeClaudeCodeIcon(isActive: isActive)
-            icon.size = NSSize(width: 32, height: 32)
-
-            items.append(
-                SearchResult(
-                    name: provider.name,
-                    path: "",
-                    icon: icon,
-                    isDirectory: false,
-                    displayAlias: isActive ? "当前" : nil,
-                    isClaudeCodeItem: true,
-                    claudeCodeItemType: .provider,
-                    claudeCodeItemId: provider.id.uuidString
-                ))
-        }
-
-        // 上下文分组（仅 Codex）
-        let ctxPrompts = ContextPromptService.shared.prompts.filter { $0.apps.contains(.codex) }
-        let currentCtxPromptId = ContextPromptService.shared.currentCodexPrompt?.id
-
-        let ctxHeaderIcon =
-            NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "上下文")
-            ?? NSImage()
-        ctxHeaderIcon.size = NSSize(width: 32, height: 32)
-
-        items.append(
-            SearchResult(
-                name: "上下文",
-                path: "",
-                icon: ctxHeaderIcon,
-                isDirectory: false,
-                isSectionHeader: true
-            ))
-
-        for prompt in ctxPrompts {
-            let isActive = prompt.id == currentCtxPromptId
-            let icon = makeClaudeCodeIcon(isActive: isActive)
-            icon.size = NSSize(width: 32, height: 32)
-
-            items.append(
-                SearchResult(
-                    name: prompt.name,
-                    path: "",
-                    icon: icon,
-                    isDirectory: false,
-                    displayAlias: isActive ? "当前" : nil,
-                    isClaudeCodeItem: true,
-                    claudeCodeItemType: .contextPrompt,
-                    claudeCodeItemId: prompt.id.uuidString
-                ))
-        }
-
-        // MCP 分组（仅 Codex）
-        let mcpServers = ClaudeMcpService.shared.servers.filter { $0.apps.contains(.codex) }
-
-        let mcpHeaderIcon =
-            NSImage(systemSymbolName: "link.circle", accessibilityDescription: "MCP")
-            ?? NSImage()
-        mcpHeaderIcon.size = NSSize(width: 32, height: 32)
-
-        items.append(
-            SearchResult(
-                name: "MCP",
-                path: "",
-                icon: mcpHeaderIcon,
-                isDirectory: false,
-                isSectionHeader: true
-            ))
-
-        for server in mcpServers {
-            let icon = makeClaudeCodeIcon(isActive: server.isEnabled)
-            icon.size = NSSize(width: 32, height: 32)
-
-            items.append(
-                SearchResult(
-                    name: server.name,
-                    path: "",
-                    icon: icon,
-                    isDirectory: false,
-                    displayAlias: server.isEnabled ? "已启用" : "已禁用",
-                    isClaudeCodeItem: true,
-                    claudeCodeItemType: .mcp,
-                    claudeCodeItemId: server.id.uuidString
-                ))
-        }
-
-        // Skills 分组（仅 Codex）
-        let skills = ClaudeSkillService.shared.skills.filter { $0.apps.contains(.codex) }
-
-        let skillHeaderIcon =
-            NSImage(systemSymbolName: "star.circle", accessibilityDescription: "Skills")
-            ?? NSImage()
-        skillHeaderIcon.size = NSSize(width: 32, height: 32)
-
-        items.append(
-            SearchResult(
-                name: "Skills",
-                path: "",
-                icon: skillHeaderIcon,
-                isDirectory: false,
-                isSectionHeader: true
-            ))
-
-        for skill in skills {
-            let icon = makeClaudeCodeIcon(isActive: skill.isEnabled)
-            icon.size = NSSize(width: 32, height: 32)
-
-            items.append(
-                SearchResult(
-                    name: skill.name,
-                    path: "",
-                    icon: icon,
-                    isDirectory: false,
-                    displayAlias: skill.isEnabled ? "已启用" : "已禁用",
-                    isClaudeCodeItem: true,
-                    claudeCodeItemType: .skill,
-                    claudeCodeItemId: skill.id.uuidString
-                ))
-        }
-
-        results = items
-        selectedIndex = 0
-        tableView.reloadData()
-        updateVisibility()
-
-        if !results.isEmpty {
-            for i in results.indices {
-                if !results[i].isSectionHeader {
-                    selectedIndex = i
-                    break
-                }
-            }
-            tableView.selectRowIndexes(
-                IndexSet(integer: selectedIndex), byExtendingSelection: false)
-            tableView.scrollRowToVisible(selectedIndex)
-        }
-    }
-
-    /// 在 Codex 模式中搜索过滤
-    func filterCodexItems(query: String) {
-        guard isInCodexMode else { return }
-
-        if query.isEmpty {
-            loadCodexItems()
-            return
-        }
-
-        let queryLower = query.lowercased()
-
-        var items: [SearchResult] = []
-
-        // Provider 过滤（仅 Codex）
-        let providers = ClaudeProviderService.shared.providers.filter {
-            $0.apps.contains(.codex) && $0.name.lowercased().contains(queryLower)
-        }
-        let currentProviderId = ClaudeProviderService.shared.currentCodexProvider?.id
-
-        if !providers.isEmpty {
-            let providerHeaderIcon =
-                NSImage(systemSymbolName: "server.rack", accessibilityDescription: "Provider")
-                ?? NSImage()
-            providerHeaderIcon.size = NSSize(width: 32, height: 32)
-            items.append(
-                SearchResult(
-                    name: "Provider", path: "", icon: providerHeaderIcon,
-                    isDirectory: false, isSectionHeader: true))
-
-            for provider in providers {
-                let isActive = provider.id == currentProviderId
-                let icon = makeClaudeCodeIcon(isActive: isActive)
-                icon.size = NSSize(width: 32, height: 32)
-                items.append(
-                    SearchResult(
-                        name: provider.name, path: "", icon: icon,
-                        isDirectory: false, displayAlias: isActive ? "当前" : nil,
-                        isClaudeCodeItem: true, claudeCodeItemType: .provider,
-                        claudeCodeItemId: provider.id.uuidString))
-            }
-        }
-
-        // 上下文过滤（仅 Codex）
-        let ctxPrompts = ContextPromptService.shared.prompts.filter {
-            $0.apps.contains(.codex) && $0.name.lowercased().contains(queryLower)
-        }
-        let currentCtxPromptId = ContextPromptService.shared.currentCodexPrompt?.id
-
-        if !ctxPrompts.isEmpty {
-            let ctxHeaderIcon =
-                NSImage(systemSymbolName: "text.bubble", accessibilityDescription: "上下文")
-                ?? NSImage()
-            ctxHeaderIcon.size = NSSize(width: 32, height: 32)
-            items.append(
-                SearchResult(
-                    name: "上下文", path: "", icon: ctxHeaderIcon,
-                    isDirectory: false, isSectionHeader: true))
-
-            for prompt in ctxPrompts {
-                let isActive = prompt.id == currentCtxPromptId
-                let icon = makeClaudeCodeIcon(isActive: isActive)
-                icon.size = NSSize(width: 32, height: 32)
-                items.append(
-                    SearchResult(
-                        name: prompt.name, path: "", icon: icon,
-                        isDirectory: false, displayAlias: isActive ? "当前" : nil,
-                        isClaudeCodeItem: true, claudeCodeItemType: .contextPrompt,
-                        claudeCodeItemId: prompt.id.uuidString))
-            }
-        }
-
-        // MCP 过滤（仅 Codex）
-        let mcpServers = ClaudeMcpService.shared.servers.filter {
-            $0.apps.contains(.codex) && $0.name.lowercased().contains(queryLower)
-        }
-
-        if !mcpServers.isEmpty {
-            let mcpHeaderIcon =
-                NSImage(systemSymbolName: "link.circle", accessibilityDescription: "MCP")
-                ?? NSImage()
-            mcpHeaderIcon.size = NSSize(width: 32, height: 32)
-            items.append(
-                SearchResult(
-                    name: "MCP", path: "", icon: mcpHeaderIcon,
-                    isDirectory: false, isSectionHeader: true))
-
-            for server in mcpServers {
-                let icon = makeClaudeCodeIcon(isActive: server.isEnabled)
-                icon.size = NSSize(width: 32, height: 32)
-                items.append(
-                    SearchResult(
-                        name: server.name, path: "", icon: icon,
-                        isDirectory: false, displayAlias: server.isEnabled ? "已启用" : "已禁用",
-                        isClaudeCodeItem: true, claudeCodeItemType: .mcp,
-                        claudeCodeItemId: server.id.uuidString))
-            }
-        }
-
-        // Skills 过滤（仅 Codex）
-        let skills = ClaudeSkillService.shared.skills.filter {
-            $0.apps.contains(.codex) && $0.name.lowercased().contains(queryLower)
-        }
-
-        if !skills.isEmpty {
-            let skillHeaderIcon =
-                NSImage(systemSymbolName: "star.circle", accessibilityDescription: "Skills")
-                ?? NSImage()
-            skillHeaderIcon.size = NSSize(width: 32, height: 32)
-            items.append(
-                SearchResult(
-                    name: "Skills", path: "", icon: skillHeaderIcon,
-                    isDirectory: false, isSectionHeader: true))
-
-            for skill in skills {
-                let icon = makeClaudeCodeIcon(isActive: skill.isEnabled)
-                icon.size = NSSize(width: 32, height: 32)
-                items.append(
-                    SearchResult(
-                        name: skill.name, path: "", icon: icon,
-                        isDirectory: false, displayAlias: skill.isEnabled ? "已启用" : "已禁用",
-                        isClaudeCodeItem: true, claudeCodeItemType: .skill,
-                        claudeCodeItemId: skill.id.uuidString))
-            }
-        }
-
-        results = items
-        selectedIndex = 0
-        tableView.reloadData()
-        updateVisibility()
-
-        if !results.isEmpty {
-            for i in results.indices {
-                if !results[i].isSectionHeader {
-                    selectedIndex = i
-                    break
-                }
-            }
-            tableView.selectRowIndexes(
-                IndexSet(integer: selectedIndex), byExtendingSelection: false)
-            tableView.scrollRowToVisible(selectedIndex)
-        }
-    }
-
-    /// 处理 Codex 模式选中项
-    func handleCodexItemSelected(_ item: SearchResult) {
-        guard item.isClaudeCodeItem, let itemType = item.claudeCodeItemType,
-            let itemIdStr = item.claudeCodeItemId,
-            let itemUUID = UUID(uuidString: itemIdStr)
-        else { return }
-
-        switch itemType {
-        case .provider:
-            guard
-                let provider = ClaudeProviderService.shared.providers.first(where: {
-                    $0.id == itemUUID
-                })
-            else { return }
-            do {
-                try ClaudeProviderService.shared.switchProvider(to: provider)
-            } catch {
-                print("Codex Switcher: 切换 Provider 失败: \(error)")
-            }
-            var rowsToReload: [Int] = []
-            for i in results.indices {
-                guard results[i].claudeCodeItemType == .provider,
-                    let rowIdStr = results[i].claudeCodeItemId
-                else { continue }
-                let isActive = rowIdStr == itemUUID.uuidString
-                results[i].icon = makeClaudeCodeIcon(isActive: isActive)
-                results[i].displayAlias = isActive ? "当前" : nil
-                rowsToReload.append(i)
-            }
-            reloadClaudeCodeRows(at: rowsToReload)
-
-        case .contextPrompt:
-            // 切换上下文预设
-            guard
-                let prompt = ContextPromptService.shared.prompts.first(where: {
-                    $0.id == itemUUID
-                })
-            else { return }
-            do {
-                try ContextPromptService.shared.switchPrompt(to: prompt, for: .codex)
-            } catch {
-                print("Codex Switcher: 切换上下文失败: \(error)")
-            }
-            // 就地更新所有上下文行的图标和状态
-            let activePromptId = ContextPromptService.shared.currentCodexPrompt?.id
-            var ctxRowsToReload: [Int] = []
-            for i in results.indices {
-                guard results[i].claudeCodeItemType == .contextPrompt,
-                    let rowIdStr = results[i].claudeCodeItemId
-                else { continue }
-                let isActive = rowIdStr == activePromptId?.uuidString
-                results[i].icon = makeClaudeCodeIcon(isActive: isActive)
-                results[i].displayAlias = isActive ? "当前" : nil
-                ctxRowsToReload.append(i)
-            }
-            reloadClaudeCodeRows(at: ctxRowsToReload)
-
-        case .mcp:
-            guard
-                let server = ClaudeMcpService.shared.servers.first(where: {
-                    $0.id == itemUUID
-                })
-            else { return }
-            let newEnabled = !server.isEnabled
-            do {
-                try ClaudeMcpService.shared.toggleEnabled(server)
-            } catch {
-                print("Codex Switcher: 切换 MCP 失败: \(error)")
-            }
-            if let rowIndex = results.firstIndex(where: {
-                $0.claudeCodeItemId == itemUUID.uuidString
-            }) {
-                results[rowIndex].icon = makeClaudeCodeIcon(isActive: newEnabled)
-                results[rowIndex].displayAlias = newEnabled ? "已启用" : "已禁用"
-                reloadClaudeCodeRows(at: [rowIndex])
-            }
-
-        case .skill:
-            guard
-                let skill = ClaudeSkillService.shared.skills.first(where: {
-                    $0.id == itemUUID
-                })
-            else { return }
-            let newEnabled = !skill.isEnabled
-            do {
-                try ClaudeSkillService.shared.toggleEnabled(skill)
-            } catch {
-                print("Codex Switcher: 切换 Skill 失败: \(error)")
-            }
-            if let rowIndex = results.firstIndex(where: {
-                $0.claudeCodeItemId == itemUUID.uuidString
-            }) {
-                results[rowIndex].icon = makeClaudeCodeIcon(isActive: newEnabled)
-                results[rowIndex].displayAlias = newEnabled ? "已启用" : "已禁用"
-                reloadClaudeCodeRows(at: [rowIndex])
-            }
-        }
-    }
-
-    /// 退出 Codex Switcher 模式
-    func exitCodexMode() {
-        guard isInCodexMode else { return }
-
-        isInCodexMode = false
-
-        restoreNormalModeUI()
-
-        searchField.stringValue = ""
-        setPlaceholder("搜索应用或文档...")
-        resetState()
-    }
+    func loadClaudeCodeItems() { loadAIItems(for: .claude) }
+    func loadCodexItems() { loadAIItems(for: .codex) }
+    func filterClaudeCodeItems(query: String) { filterAIItems(query: query, target: .claude) }
+    func filterCodexItems(query: String) { filterAIItems(query: query, target: .codex) }
+    func handleClaudeCodeItemSelected(_ item: SearchResult) { handleAIItemSelected(item, target: .claude) }
+    func handleCodexItemSelected(_ item: SearchResult) { handleAIItemSelected(item, target: .codex) }
 
 }

@@ -39,11 +39,17 @@ struct BackupModel: Codable {
     let claudeProviders: [ClaudeProvider]
     let mcpServers: [McpServer]?
 
+    // AI 管理扩展（3.0）
+    let aiTargetSwitcherSettings: [String: AITargetSwitcherSettings]?
+    let contextPrompts: [ContextPrompt]?
+    let skills: [ClaudeSkill]?
+    let skillRepos: [SkillRepo]?
+
     /// 备份文件版本校验错误
     struct UnsupportedVersionError: Error, LocalizedError {
         let version: String
         var errorDescription: String? {
-            "不支持的备份版本（\(version)），请使用 v2.0 格式导出的文件"
+            "不支持的备份版本（\(version)），请使用 v2.0 / v3.0 格式导出的文件"
         }
     }
 
@@ -52,7 +58,7 @@ struct BackupModel: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let metadata = try container.decode(Metadata.self, forKey: .metadata)
 
-        guard metadata.version == "2.0" else {
+        guard metadata.version == "2.0" || metadata.version == "3.0" else {
             throw UnsupportedVersionError(version: metadata.version)
         }
 
@@ -68,6 +74,11 @@ struct BackupModel: Codable {
         claudeCodeSwitcherSettings = try container.decode(ClaudeCodeSwitcherSettings.self, forKey: .claudeCodeSwitcherSettings)
         claudeProviders = try container.decode([ClaudeProvider].self, forKey: .claudeProviders)
         mcpServers = try container.decodeIfPresent([McpServer].self, forKey: .mcpServers)
+        aiTargetSwitcherSettings = try container.decodeIfPresent(
+            [String: AITargetSwitcherSettings].self, forKey: .aiTargetSwitcherSettings)
+        contextPrompts = try container.decodeIfPresent([ContextPrompt].self, forKey: .contextPrompts)
+        skills = try container.decodeIfPresent([ClaudeSkill].self, forKey: .skills)
+        skillRepos = try container.decodeIfPresent([SkillRepo].self, forKey: .skillRepos)
     }
 
     // 用于 createCurrent() 的直接初始化
@@ -83,7 +94,11 @@ struct BackupModel: Codable {
         remindersSettings: RemindersSettings,
         claudeCodeSwitcherSettings: ClaudeCodeSwitcherSettings,
         claudeProviders: [ClaudeProvider],
-        mcpServers: [McpServer]? = nil
+        mcpServers: [McpServer]? = nil,
+        aiTargetSwitcherSettings: [String: AITargetSwitcherSettings]? = nil,
+        contextPrompts: [ContextPrompt]? = nil,
+        skills: [ClaudeSkill]? = nil,
+        skillRepos: [SkillRepo]? = nil
     ) {
         self.metadata = metadata
         self.clipboardSettings = clipboardSettings
@@ -97,6 +112,10 @@ struct BackupModel: Codable {
         self.claudeCodeSwitcherSettings = claudeCodeSwitcherSettings
         self.claudeProviders = claudeProviders
         self.mcpServers = mcpServers
+        self.aiTargetSwitcherSettings = aiTargetSwitcherSettings
+        self.contextPrompts = contextPrompts
+        self.skills = skills
+        self.skillRepos = skillRepos
     }
 }
 
@@ -105,7 +124,7 @@ extension BackupModel {
     static func createCurrent() -> BackupModel {
         BackupModel(
             metadata: Metadata(
-                version: "2.0",
+                version: "3.0",
                 exportDate: Date(),
                 appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
                 deviceName: Host.current().localizedName
@@ -120,7 +139,14 @@ extension BackupModel {
             remindersSettings: RemindersSettings.load(),
             claudeCodeSwitcherSettings: ClaudeCodeSwitcherSettings.load(),
             claudeProviders: ClaudeDataStore.shared.loadProviders(),
-            mcpServers: ClaudeDataStore.shared.loadMcpServers()
+            mcpServers: ClaudeDataStore.shared.loadMcpServers(),
+            aiTargetSwitcherSettings: Dictionary(
+                uniqueKeysWithValues: AppTarget.allCases.map {
+                    ($0.rawValue, AITargetSwitcherSettings.load(for: $0))
+                }),
+            contextPrompts: ClaudeDataStore.shared.loadContextPrompts(),
+            skills: ClaudeDataStore.shared.loadSkills(),
+            skillRepos: ClaudeDataStore.shared.loadSkillRepos()
         )
     }
 
@@ -143,6 +169,30 @@ extension BackupModel {
         if let mcpServers {
             try? ClaudeDataStore.shared.saveMcpServers(mcpServers)
             try? ClaudeMcpService.shared.syncAll()
+        }
+
+        if let contextPrompts {
+            try? ClaudeDataStore.shared.saveContextPrompts(contextPrompts)
+            for prompt in contextPrompts {
+                for app in prompt.currentApps {
+                    try? ContextPromptService.shared.writeContextFile(
+                        content: prompt.content, promptId: prompt.id, for: app)
+                }
+            }
+        }
+        if let skills {
+            try? ClaudeDataStore.shared.saveSkills(skills)
+            ClaudeSkillService.shared.syncAllEnabled()
+        }
+        if let skillRepos {
+            try? ClaudeDataStore.shared.saveSkillRepos(skillRepos)
+        }
+        if let aiTargetSwitcherSettings {
+            for (raw, settings) in aiTargetSwitcherSettings {
+                if let target = AppTarget(rawValue: raw) {
+                    settings.save(for: target)
+                }
+            }
         }
 
         // 保存 snippets 数组到文件

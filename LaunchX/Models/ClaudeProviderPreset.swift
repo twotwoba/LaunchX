@@ -18,7 +18,11 @@ struct ClaudeProviderPreset: Identifiable, Codable {
     var notes: String?
 
     /// 从预设创建 Provider
-    func createProvider(apiKey: String) -> ClaudeProvider {
+    func createProvider(
+        apiKey: String,
+        apps: Set<AppTarget> = [.claude],
+        wireAPI: ProviderWireAPI = .anthropicMessages
+    ) -> ClaudeProvider {
         var settingsConfig: [String: String] = [:]
 
         // 合并预设的 env
@@ -26,18 +30,34 @@ struct ClaudeProviderPreset: Identifiable, Codable {
             settingsConfig.merge(presetEnv) { _, new in new }
         }
 
-        // 设置 API Key
-        let keyField = apiKeyField ?? "ANTHROPIC_AUTH_TOKEN"
-        settingsConfig[keyField] = apiKey
-
-        // 设置 Base URL
+        // 通用字段
+        settingsConfig["API_KEY"] = apiKey
         if let baseUrl = baseUrl {
-            settingsConfig["ANTHROPIC_BASE_URL"] = baseUrl
+            settingsConfig["BASE_URL"] = baseUrl
+        }
+        if let model = model {
+            settingsConfig["MODEL"] = model
         }
 
-        // 设置模型
-        if let model = model {
-            settingsConfig["ANTHROPIC_MODEL"] = model
+        // Claude / Codex 原生字段镜像
+        if apps.contains(.claude) {
+            let keyField = apiKeyField ?? "ANTHROPIC_AUTH_TOKEN"
+            settingsConfig[keyField] = apiKey
+            if let baseUrl = baseUrl {
+                settingsConfig["ANTHROPIC_BASE_URL"] = baseUrl
+            }
+            if let model = model {
+                settingsConfig["ANTHROPIC_MODEL"] = model
+            }
+        }
+        if apps.contains(.codex) {
+            settingsConfig["CODEX_API_KEY"] = apiKey
+            if let baseUrl = baseUrl {
+                settingsConfig["CODEX_BASE_URL"] = baseUrl
+            }
+            if let model = model {
+                settingsConfig["CODEX_MODEL"] = model
+            }
         }
 
         return ClaudeProvider(
@@ -47,7 +67,9 @@ struct ClaudeProviderPreset: Identifiable, Codable {
             websiteUrl: websiteUrl,
             notes: notes,
             icon: icon,
-            iconColor: iconColor
+            iconColor: iconColor,
+            apps: apps,
+            wireAPI: wireAPI
         )
     }
 }

@@ -171,6 +171,26 @@ final class TomlDocument {
         }
     }
 
+    /// 删除顶层 key
+    func removeTopLevelKey(_ key: String) {
+        var inSection = false
+        var removeIndices: [Int] = []
+
+        for i in lines.indices {
+            if case .section = lines[i].kind {
+                inSection = true
+                continue
+            }
+            if !inSection, case .keyValue(let k, _) = lines[i].kind, k == key {
+                removeIndices.append(i)
+            }
+        }
+
+        for i in removeIndices.reversed() {
+            lines.remove(at: i)
+        }
+    }
+
     /// 删除指定 section 下的某个 key
     func removeKey(_ key: String, in section: String) {
         var inSection = false

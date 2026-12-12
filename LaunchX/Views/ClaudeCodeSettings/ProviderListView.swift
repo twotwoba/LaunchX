@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Provider 列表视图
 struct ProviderListView: View {
+    var target: AppTarget = .claude
+
     @StateObject private var service = ClaudeProviderService.shared
     @State private var showingAddSheet = false
     @State private var editingProvider: ClaudeProvider?
@@ -14,7 +16,27 @@ struct ProviderListView: View {
             HStack {
                 Text("Provider 管理")
                     .font(.headline)
+                Text(target.displayName)
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.1))
+                    .cornerRadius(4)
                 Spacer()
+                if target != .claude && target != .codex {
+                    Button(action: {
+                        if let imported = service.importDefaultProvider(for: target) {
+                            editingProvider = imported
+                        }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "square.and.arrow.down")
+                            Text("从配置导入")
+                        }
+                        .font(.system(size: 12))
+                    }
+                }
                 Button(action: { showingAddSheet = true }) {
                     HStack(spacing: 4) {
                         Image(systemName: "plus")
@@ -28,9 +50,9 @@ struct ProviderListView: View {
 
             Divider()
 
-            let claudeProviders = service.providers.filter { $0.apps.contains(.claude) }
+            let targetProviders = service.providers.filter { $0.apps.contains(target) }
 
-            if claudeProviders.isEmpty {
+            if targetProviders.isEmpty {
                 // 空状态
                 VStack(spacing: 12) {
                     Spacer()
@@ -39,7 +61,7 @@ struct ProviderListView: View {
                         .foregroundColor(.secondary)
                     Text("暂无 Provider")
                         .foregroundColor(.secondary)
-                    Text("点击「添加」手动配置 Provider")
+                    Text("点击「添加」为 \(target.displayName) 配置 Provider")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                     Spacer()
@@ -49,10 +71,10 @@ struct ProviderListView: View {
                 // Provider 列表
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(claudeProviders) { provider in
+                        ForEach(targetProviders) { provider in
                             ProviderRowView(
                                 provider: provider,
-                                isCurrent: provider.isCurrent,
+                                isCurrent: provider.currentApps.contains(target),
                                 onActivate: { activateProvider(provider) },
                                 onEdit: { editingProvider = provider },
                                 onDelete: { deleteProvider(provider) }
@@ -65,7 +87,7 @@ struct ProviderListView: View {
             }
         }
         .sheet(isPresented: $showingAddSheet) {
-            ProviderFormView(isPresented: $showingAddSheet)
+            ProviderFormView(isPresented: $showingAddSheet, target: target)
         }
         .sheet(item: $editingProvider) { provider in
             ProviderFormView(
@@ -73,7 +95,8 @@ struct ProviderListView: View {
                     get: { editingProvider != nil },
                     set: { if !$0 { editingProvider = nil } }
                 ),
-                editingProvider: provider
+                editingProvider: provider,
+                target: target
             )
         }
         .alert("错误", isPresented: $showError) {
@@ -85,7 +108,7 @@ struct ProviderListView: View {
 
     private func activateProvider(_ provider: ClaudeProvider) {
         do {
-            try service.switchProvider(to: provider)
+            try service.switchProvider(to: provider, for: target)
         } catch {
             errorMessage = error.localizedDescription
             showError = true
