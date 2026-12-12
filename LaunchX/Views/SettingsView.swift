@@ -146,26 +146,16 @@ struct GeneralSettingsView: View {
                 }
 
                 SettingsCard("备份") {
-                    SettingsCardRow(
-                        "导出与导入",
-                        subtitle: "包含通用、搜索、工具、扩展、AI 与性能的全部设置和快捷键"
-                    ) {
-                        HStack(spacing: 8) {
-                            backupButton("导出", systemImage: "square.and.arrow.up") {
-                                BackupService.shared.exportConfiguration()
-                            }
-                            backupButton("导入", systemImage: "square.and.arrow.down") {
-                                BackupService.shared.importConfiguration()
-                            }
+                    HStack(spacing: 8) {
+                        backupButton("导出", systemImage: "square.and.arrow.up") {
+                            BackupService.shared.exportConfiguration()
                         }
+                        backupButton("导入", systemImage: "square.and.arrow.down") {
+                            BackupService.shared.importConfiguration()
+                        }
+                        Spacer(minLength: 0)
                     }
-
-                    SettingsCardDivider()
-
-                    Text("文件含 API Key 等敏感信息，请妥善保管；不含登录时打开、系统权限与历史记录。")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding(.vertical, 9)
+                    .padding(.vertical, 9)
                 }
 
                 PermissionSettingsView()
