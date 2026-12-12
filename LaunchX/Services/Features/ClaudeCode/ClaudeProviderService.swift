@@ -344,7 +344,8 @@ final class ClaudeProviderService: ObservableObject {
         apiKey: String?,
         model: String?,
         wireAPI: ProviderWireAPI,
-        target: AppTarget
+        target: AppTarget,
+        extraModels: [String] = []
     ) -> ClaudeProvider? {
         guard baseURL != nil || model != nil else { return nil }
         var config: [String: String] = [:]
@@ -358,7 +359,8 @@ final class ClaudeProviderService: ObservableObject {
             notes: "从现有 \(target.displayName) 配置导入",
             apps: [target],
             wireAPI: wireAPI,
-            currentApps: []
+            currentApps: [],
+            extraModels: extraModels
         )
     }
 
@@ -381,9 +383,17 @@ final class ClaudeProviderService: ObservableObject {
         let apiKey = resolveOpenCodeKey(settings?["apiKey"] as? String)
 
         var model: String?
-        if let models = entry["models"] as? [String: Any],
-           let first = models.values.first as? [String: Any] {
-            model = first["modelID"] as? String
+        var extraModels: [String] = []
+        if let models = entry["models"] as? [String: Any] {
+            let modelKey = modelRef?.components(separatedBy: "/").dropFirst().first
+            if let key = modelKey, let first = models[key] as? [String: Any] {
+                model = first["modelID"] as? String
+            }
+            let allIDs = models.values.compactMap { ($0 as? [String: Any])?["modelID"] as? String }
+            if model == nil { model = allIDs.first }
+            if let model {
+                extraModels = allIDs.filter { $0 != model }
+            }
         }
 
         let package = entry["package"] as? String ?? ""
@@ -399,7 +409,7 @@ final class ClaudeProviderService: ObservableObject {
         let name = entry["name"] as? String ?? providerKey ?? "OpenCode 当前配置"
         return makeImportedProvider(
             name: name, baseURL: baseURL, apiKey: apiKey, model: model,
-            wireAPI: wire, target: .opencode)
+            wireAPI: wire, target: .opencode, extraModels: extraModels)
     }
 
     private func importGrokProvider() -> ClaudeProvider? {
@@ -432,33 +442,16 @@ final class ClaudeProviderService: ObservableObject {
         default: wire = .chatCompletions
         }
 
+        let allModels = sections.compactMap { doc.getString("model", in: $0) }
+        let extraModels = allModels.filter { $0 != model }
+
         return makeImportedProvider(
             name: name, baseURL: baseURL, apiKey: apiKey, model: model,
-            wireAPI: wire, target: .grok)
+            wireAPI: wire, target: .grok, extraModels: extraModels)
     }
 
     private func importHermesProvider() -> ClaudeProvider? {
-        guard let url = CLITargetPaths.providerFile(for: .hermes),
-              let text = ConfigFileIO.readText(url) else {
-            return nil
-        }
-        let editor = YamlBlockEditor(text: text)
-        let baseURL = editor.topLevelMappingValue(block: "model", key: "base_url")
-        let model = editor.topLevelMappingValue(block: "model", key: "default")
-        guard baseURL != nil || model != nil else { return nil }
-
-        let apiKey = resolveHermesKey(editor.topLevelMappingValue(block: "model", key: "api_key"))
-        let apiMode = editor.topLevelMappingValue(block: "model", key: "api_mode") ?? "chat_completions"
-        let wire: ProviderWireAPI
-        switch apiMode {
-        case "anthropic_messages": wire = .anthropicMessages
-        case "codex_responses": wire = .responses
-        default: wire = .chatCompletions
-        }
-
-        return makeImportedProvider(
-            name: "Hermes 当前配置", baseURL: baseURL, apiKey: apiKey, model: model,
-            wireAPI: wire, target: .hermes)
+        HermesProviderWriter().importedProvider()
     }
 
     private func importPiProvider() -> ClaudeProvider? {
@@ -477,10 +470,10 @@ final class ClaudeProviderService: ObservableObject {
 
         let baseURL = entry["baseUrl"] as? String
         let apiKey = entry["apiKey"] as? String
-        var model: String?
-        if let models = entry["models"] as? [[String: Any]] {
-            model = models.first?["id"] as? String
-        }
+        let modelEntries = entry["models"] as? [[String: Any]] ?? []
+        let allModels = modelEntries.compactMap { $0["id"] as? String }
+        let model = settings["defaultModel"] as? String ?? allModels.first
+        let extraModels = allModels.filter { $0 != model }
         let api = entry["api"] as? String ?? "openai-completions"
         let wire: ProviderWireAPI
         if api.contains("anthropic") {
@@ -494,7 +487,7 @@ final class ClaudeProviderService: ObservableObject {
         return makeImportedProvider(
             name: entry["name"] as? String ?? providerKey ?? "Pi 当前配置",
             baseURL: baseURL, apiKey: apiKey, model: model,
-            wireAPI: wire, target: .pi)
+            wireAPI: wire, target: .pi, extraModels: extraModels)
     }
 
     private func resolveOpenCodeKey(_ raw: String?) -> String? {
@@ -511,24 +504,6 @@ final class ClaudeProviderService: ObservableObject {
         if raw.hasPrefix("{env:"), raw.hasSuffix("}") {
             let name = String(raw.dropFirst(5).dropLast())
             return ProcessInfo.processInfo.environment[name]
-        }
-        return raw
-    }
-
-    private func resolveHermesKey(_ raw: String?) -> String? {
-        guard let raw, !raw.isEmpty else { return nil }
-        if raw.hasPrefix("${"), raw.hasSuffix("}") {
-            let name = String(raw.dropFirst(2).dropLast())
-            if let value = ProcessInfo.processInfo.environment[name] {
-                return value
-            }
-            guard let env = ConfigFileIO.readText(CLITargetPaths.hermesEnvFile()) else {
-                return nil
-            }
-            for line in env.components(separatedBy: "\n") where line.hasPrefix("\(name)=") {
-                return String(line.dropFirst(name.count + 1))
-            }
-            return nil
         }
         return raw
     }

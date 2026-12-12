@@ -11,7 +11,7 @@ struct OpenCodeProviderWriter: ProviderConfigWriting {
 
         let values = ProviderConfigValues(provider)
         let baseURL = try values.requireBaseURL()
-        let model = try values.requireModel()
+        _ = try values.requireModel()
 
         var root = try OpenCodeConfigFile.read(url)
         if root["providers"] == nil, root["provider"] != nil {
@@ -33,12 +33,15 @@ struct OpenCodeProviderWriter: ProviderConfigWriting {
             settings["apiKey"] = "{file:\(keyURL.path)}"
         }
         entry["settings"] = settings
-        entry["models"] = [
-            provider.modelKey: [
-                "modelID": model,
-                "name": model,
+        var modelEntries: [String: Any] = [:]
+        for (index, modelID) in values.models.enumerated() {
+            let key = index == 0 ? provider.modelKey : "\(provider.modelKey)-\(index + 1)"
+            modelEntries[key] = [
+                "modelID": modelID,
+                "name": modelID,
             ]
-        ]
+        }
+        entry["models"] = modelEntries
         providers[values.providerID] = entry
         root["providers"] = providers
 

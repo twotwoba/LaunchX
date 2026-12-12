@@ -56,6 +56,7 @@ struct ProviderConfigValues {
     let baseURL: String?
     let apiKey: String?
     let model: String?
+    let models: [String]
     let wireAPI: ProviderWireAPI
     let contextWindow: Int
     let maxTokens: Int
@@ -66,6 +67,7 @@ struct ProviderConfigValues {
         baseURL = provider.baseUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
         apiKey = provider.apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
         model = provider.model?.trimmingCharacters(in: .whitespacesAndNewlines)
+        models = provider.allModels
         wireAPI = provider.wireAPI
         contextWindow = provider.contextWindow ?? 200_000
         maxTokens = provider.maxTokens ?? 8_192

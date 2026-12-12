@@ -419,8 +419,13 @@ extension SearchPanelViewController {
         let aliasLower = settings.alias.lowercased()
         guard aliasLower.hasPrefix(queryLower) || queryLower == aliasLower else { return nil }
 
-        let icon = NSImage(systemSymbolName: target.iconName, accessibilityDescription: target.displayName)
-            ?? NSImage()
+        let icon: NSImage
+        if let name = target.iconImageName, let brand = NSImage(named: name) {
+            icon = brand
+        } else {
+            icon = NSImage(systemSymbolName: target.iconName, accessibilityDescription: target.displayName)
+                ?? NSImage()
+        }
         icon.size = NSSize(width: 32, height: 32)
 
         return SearchResult(

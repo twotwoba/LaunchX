@@ -14,6 +14,13 @@ struct ProviderFormView: View {
     @State private var showApiKey: Bool = false
     @State private var baseUrl: String = ""
     @State private var model: String = ""
+    @State private var reasoningModel: String = ""
+    @State private var haikuModel: String = ""
+    @State private var sonnetModel: String = ""
+    @State private var opusModel: String = ""
+    @State private var fableModel: String = ""
+    @State private var smallFastModel: String = ""
+    @State private var extraModels: [String] = []
     @State private var contextWindow: String = ""
     @State private var maxTokens: String = ""
     @State private var category: ClaudeProviderCategory = .thirdParty
@@ -23,17 +30,26 @@ struct ProviderFormView: View {
     @State private var errorMessage = ""
 
     private var allowedTargets: [AppTarget] {
-        // Claude / Codex 使用各自的固定协议，wireAPI 只影响其余 CLI
-        AppTarget.allCases.filter {
-            $0 == .claude || $0 == .codex || $0.wireAPIs.contains(wireAPI)
-        }
+        // Claude 固定 Anthropic Messages，Codex 固定 OpenAI Responses；
+        // OpenCode / Grok / Hermes / Pi 三种协议都支持。
+        AppTarget.allCases.filter { $0.wireAPIs.contains(wireAPI) }
+    }
+
+    private var showsClaudeRoles: Bool {
+        apps.contains(.claude)
+    }
+
+    private var showsExtraModels: Bool {
+        apps.contains { $0 == .opencode || $0 == .grok || $0 == .hermes || $0 == .pi }
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty
-            && !baseUrl.trimmingCharacters(in: .whitespaces).isEmpty
-            && !model.trimmingCharacters(in: .whitespaces).isEmpty
-            && !apps.isEmpty
+        let hasName = !name.trimmingCharacters(in: .whitespaces).isEmpty
+        let needsEndpoint = apps.contains { $0 != .claude && $0 != .codex }
+        let hasEndpoint = !needsEndpoint
+            || (!baseUrl.trimmingCharacters(in: .whitespaces).isEmpty
+                && !model.trimmingCharacters(in: .whitespaces).isEmpty)
+        return hasName && !apps.isEmpty && hasEndpoint
     }
 
     var body: some View {
@@ -62,9 +78,7 @@ struct ProviderFormView: View {
         .frame(width: 560, height: 640)
         .onAppear(perform: loadInitialValues)
         .onChange(of: wireAPI) { _, newValue in
-            let allowed = Set(AppTarget.allCases.filter {
-                $0 == .claude || $0 == .codex || $0.wireAPIs.contains(newValue)
-            })
+            let allowed = Set(AppTarget.allCases.filter { $0.wireAPIs.contains(newValue) })
             apps = apps.intersection(allowed)
             if apps.isEmpty, let first = allowed.first {
                 apps = [first]
@@ -83,6 +97,13 @@ struct ProviderFormView: View {
             apiKey = provider.apiKey ?? ""
             baseUrl = provider.baseUrl ?? ""
             model = provider.model ?? ""
+            reasoningModel = provider.settingsConfig["ANTHROPIC_REASONING_MODEL"] ?? ""
+            haikuModel = provider.settingsConfig["ANTHROPIC_DEFAULT_HAIKU_MODEL"] ?? ""
+            sonnetModel = provider.settingsConfig["ANTHROPIC_DEFAULT_SONNET_MODEL"] ?? ""
+            opusModel = provider.settingsConfig["ANTHROPIC_DEFAULT_OPUS_MODEL"] ?? ""
+            fableModel = provider.settingsConfig["ANTHROPIC_DEFAULT_FABLE_MODEL"] ?? ""
+            smallFastModel = provider.settingsConfig["ANTHROPIC_SMALL_FAST_MODEL"] ?? ""
+            extraModels = provider.extraModels
             contextWindow = provider.settingsConfig["CONTEXT_WINDOW"] ?? ""
             maxTokens = provider.settingsConfig["MAX_TOKENS"] ?? ""
             category = provider.category
@@ -102,9 +123,7 @@ struct ProviderFormView: View {
 
     private var titleBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: target.iconName)
-                .font(.system(size: 14))
-                .foregroundColor(.accentColor)
+            AITargetIcon(target: target, size: 16)
             Text(editingProvider != nil ? "编辑 Provider" : "添加 Provider")
                 .font(.system(size: 15, weight: .semibold))
             Spacer()
@@ -203,6 +222,22 @@ struct ProviderFormView: View {
                 TextField("claude-sonnet-4-5 / gpt-5 / qwen3-coder", text: $model)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12, design: .monospaced))
+                if apps.contains(.claude) {
+                    Menu {
+                        ForEach(["default", "opus", "sonnet", "haiku", "opusplan", "best", "fable"], id: \.self) { alias in
+                            Button(alias) { model = alias }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 20, height: 20)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .frame(width: 24)
+                    .help("Claude 模型别名")
+                }
             }
 
             HStack(spacing: 12) {
@@ -236,6 +271,89 @@ struct ProviderFormView: View {
                     .frame(width: 90)
                 Spacer()
             }
+
+            if showsClaudeRoles {
+                Divider().padding(.vertical, 2)
+                Text("Claude 模型别名（可选）")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .padding(.leading, 102)
+
+                roleField("Reasoning", placeholder: "claude-sonnet-4-5", text: $reasoningModel)
+                roleField("Haiku", placeholder: "claude-haiku-4-5", text: $haikuModel)
+                roleField("Sonnet", placeholder: "claude-sonnet-4-5", text: $sonnetModel)
+                roleField("Opus", placeholder: "claude-opus-4-6", text: $opusModel)
+                roleField("Fable", placeholder: "claude-fable-5-2", text: $fableModel)
+                roleField("Small/Fast", placeholder: "claude-haiku-4-5", text: $smallFastModel)
+
+                Text("主 Model 可直接填 `opusplan`；Opus / Sonnet 字段会覆盖别名解析。")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .padding(.leading, 102)
+            }
+
+            if showsExtraModels {
+                Divider().padding(.vertical, 2)
+                HStack(spacing: 12) {
+                    Text("附加模型")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 90, alignment: .trailing)
+                    Text("OpenCode / Grok / Hermes / Pi 会同时写入多个模型")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("+ 添加") {
+                        extraModels.append("")
+                    }
+                    .font(.system(size: 11))
+                    .controlSize(.small)
+                }
+                .padding(.leading, 0)
+
+                ForEach(extraModels.indices, id: \.self) { index in
+                    HStack(spacing: 12) {
+                        Text("Model \(index + 2)")
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(width: 90, alignment: .trailing)
+                        TextField("额外的模型 ID", text: Binding(
+                            get: {
+                                extraModels.indices.contains(index) ? extraModels[index] : ""
+                            },
+                            set: { value in
+                                if extraModels.indices.contains(index) {
+                                    extraModels[index] = value
+                                }
+                            }
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12, design: .monospaced))
+                        Button {
+                            if extraModels.indices.contains(index) {
+                                extraModels.remove(at: index)
+                            }
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .foregroundColor(.red.opacity(0.7))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func roleField(
+        _ label: String,
+        placeholder: String,
+        text: Binding<String>
+    ) -> some View {
+        HStack(spacing: 12) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 90, alignment: .trailing)
+            TextField(placeholder, text: text)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12, design: .monospaced))
         }
     }
 
@@ -246,7 +364,7 @@ struct ProviderFormView: View {
             sectionHeader("应用到", icon: "square.stack.3d.up")
             AppTargetPickerView(apps: $apps, allowedTargets: allowedTargets)
                 .padding(.leading, 102)
-            Text("Claude / Codex 使用各自固定协议；其余 CLI 仅显示支持 \(wireAPI.shortName) 的项")
+            Text("Claude 仅支持 Anthropic Messages；Codex 仅支持 OpenAI Responses；OpenCode / Grok / Hermes / Pi 三种都支持")
                 .font(.system(size: 10))
                 .foregroundColor(.secondary)
                 .padding(.leading, 102)
@@ -340,17 +458,34 @@ struct ProviderFormView: View {
         let genericKeys = ["API_KEY", "BASE_URL", "MODEL", "CONTEXT_WINDOW", "MAX_TOKENS"]
         for key in genericKeys { config.removeValue(forKey: key) }
 
+        let roleKeys = [
+            "ANTHROPIC_REASONING_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_SMALL_FAST_MODEL",
+        ]
+        for key in roleKeys { config.removeValue(forKey: key) }
+
         let claudeKeys = [
             "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL",
-            "ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL",
+            "ANTHROPIC_MODEL",
         ]
         if apps.contains(.claude) {
             let key = apiKey.trimmingCharacters(in: .whitespaces)
             if !key.isEmpty { config["ANTHROPIC_AUTH_TOKEN"] = key }
             if !baseUrl.isEmpty { config["ANTHROPIC_BASE_URL"] = baseUrl }
-            if !model.isEmpty {
-                config["ANTHROPIC_MODEL"] = model
-                config["ANTHROPIC_SMALL_FAST_MODEL"] = model
+            if !model.isEmpty { config["ANTHROPIC_MODEL"] = model }
+
+            let roles: [(String, String)] = [
+                ("ANTHROPIC_REASONING_MODEL", reasoningModel),
+                ("ANTHROPIC_DEFAULT_HAIKU_MODEL", haikuModel),
+                ("ANTHROPIC_DEFAULT_SONNET_MODEL", sonnetModel),
+                ("ANTHROPIC_DEFAULT_OPUS_MODEL", opusModel),
+                ("ANTHROPIC_DEFAULT_FABLE_MODEL", fableModel),
+                ("ANTHROPIC_SMALL_FAST_MODEL", smallFastModel),
+            ]
+            for (key, value) in roles {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { config[key] = trimmed }
             }
         } else {
             for key in claudeKeys { config.removeValue(forKey: key) }
@@ -372,6 +507,10 @@ struct ProviderFormView: View {
         if !contextWindow.isEmpty { config["CONTEXT_WINDOW"] = contextWindow }
         if !maxTokens.isEmpty { config["MAX_TOKENS"] = maxTokens }
 
+        let cleanedExtras = extraModels
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != model }
+
         do {
             if let existing = editingProvider {
                 var updated = existing
@@ -381,6 +520,7 @@ struct ProviderFormView: View {
                 updated.wireAPI = wireAPI
                 updated.apps = apps
                 updated.currentApps = updated.currentApps.intersection(apps)
+                updated.extraModels = cleanedExtras
                 try service.updateProvider(updated)
             } else {
                 let provider = ClaudeProvider(
@@ -388,7 +528,8 @@ struct ProviderFormView: View {
                     settingsConfig: config,
                     category: category,
                     apps: apps,
-                    wireAPI: wireAPI
+                    wireAPI: wireAPI,
+                    extraModels: cleanedExtras
                 )
                 try service.addProvider(provider)
             }

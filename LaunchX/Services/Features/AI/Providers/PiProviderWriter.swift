@@ -16,13 +16,10 @@ struct PiProviderWriter: ProviderConfigWriting {
         var root = ConfigFileIO.readJSONObject(url) ?? [:]
         var providers = root["providers"] as? [String: Any] ?? [:]
 
-        var entry: [String: Any] = [
-            "name": provider.name,
-            "baseUrl": baseURL,
-            "api": apiName(for: values.wireAPI),
-            "models": [[
-                "id": model,
-                "name": model,
+        let modelEntries: [[String: Any]] = values.models.map { modelID in
+            [
+                "id": modelID,
+                "name": modelID,
                 "reasoning": false,
                 "input": ["text"],
                 "cost": [
@@ -33,7 +30,14 @@ struct PiProviderWriter: ProviderConfigWriting {
                 ],
                 "contextWindow": values.contextWindow,
                 "maxTokens": values.maxTokens,
-            ]],
+            ]
+        }
+
+        var entry: [String: Any] = [
+            "name": provider.name,
+            "baseUrl": baseURL,
+            "api": apiName(for: values.wireAPI),
+            "models": modelEntries,
         ]
         if let key = values.apiKey, !key.isEmpty {
             entry["apiKey"] = key

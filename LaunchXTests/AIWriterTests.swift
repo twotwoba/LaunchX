@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import LaunchX
 
@@ -43,7 +44,8 @@ final class AIWriterTests: XCTestCase {
         base: String = "https://api.acme.example/v1",
         model: String = "qwen3-coder",
         wire: ProviderWireAPI = .chatCompletions,
-        apps: Set<AppTarget>
+        apps: Set<AppTarget>,
+        extraModels: [String] = []
     ) -> ClaudeProvider {
         var config: [String: String] = ["BASE_URL": base, "MODEL": model]
         if let key { config["API_KEY"] = key }
@@ -52,8 +54,21 @@ final class AIWriterTests: XCTestCase {
             settingsConfig: config,
             apps: apps,
             wireAPI: wire,
-            currentApps: apps
+            currentApps: apps,
+            extraModels: extraModels
         )
+    }
+
+    // MARK: - Icons
+
+    func testBrandAssetsAreAvailable() {
+        for target in AppTarget.allCases {
+            guard let name = target.iconImageName else {
+                XCTFail("missing iconImageName for \(target.rawValue)")
+                continue
+            }
+            XCTAssertNotNil(NSImage(named: name), "missing asset \(name)")
+        }
     }
 
     // MARK: - Grok
@@ -106,12 +121,17 @@ final class AIWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("# top comment"))
         XCTAssertTrue(text.contains("# keep this comment"))
         XCTAssertTrue(text.contains("# tail comment"))
-        XCTAssertTrue(text.contains("provider: \"custom\""))
-        XCTAssertTrue(text.contains("api_mode: \"anthropic_messages\""))
-        XCTAssertTrue(text.contains("api_key: \"${LAUNCHX_HERMES_API_KEY}\""))
+        XCTAssertTrue(text.contains("providers:"))
+        XCTAssertTrue(text.contains("  \(p.providerID):"))
+        XCTAssertTrue(text.contains("api: \"https://api.acme.example/v1\""))
+        XCTAssertTrue(text.contains("transport: \"anthropic_messages\""))
+        XCTAssertTrue(text.contains("key_env: \"LAUNCHX_HERMES_"))
+        XCTAssertTrue(text.contains("provider: \"custom:\(p.providerID)\""))
+        XCTAssertTrue(text.contains("default: \"qwen3-coder\""))
 
         let env = try String(contentsOf: CLITargetPaths.hermesEnvFile(), encoding: .utf8)
-        XCTAssertTrue(env.contains("LAUNCHX_HERMES_API_KEY=sk-test"))
+        XCTAssertTrue(env.contains("LAUNCHX_HERMES_"))
+        XCTAssertTrue(env.contains("=sk-test"))
     }
 
     func testHermesWriteDoesNotTouchUnrelatedBlocks() throws {
@@ -192,7 +212,99 @@ final class AIWriterTests: XCTestCase {
         XCTAssertThrowsError(try OpenCodeProviderWriter().apply(provider(apps: [.opencode])))
     }
 
-    // MARK: - MCP
+    func testClaudeRoleModelsAndOpusPlan() throws {
+        var p = provider(
+            model: "opusplan",
+            wire: .anthropicMessages,
+            apps: [.claude]
+        )
+        p.settingsConfig["ANTHROPIC_DEFAULT_OPUS_MODEL"] = "claude-opus-4-6"
+        p.settingsConfig["ANTHROPIC_DEFAULT_SONNET_MODEL"] = "claude-sonnet-4-5"
+        p.settingsConfig["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = "claude-haiku-4-5"
+        try ClaudeProviderWriter().apply(p)
+
+        let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .claude))
+        let root = try XCTUnwrap(ConfigFileIO.readJSONObject(url))
+        let env = try XCTUnwrap(root["env"] as? [String: Any])
+
+        XCTAssertEqual(env["ANTHROPIC_MODEL"] as? String, "opusplan")
+        XCTAssertEqual(env["ANTHROPIC_DEFAULT_OPUS_MODEL"] as? String, "claude-opus-4-6")
+        XCTAssertEqual(env["ANTHROPIC_DEFAULT_SONNET_MODEL"] as? String, "claude-sonnet-4-5")
+        XCTAssertEqual(env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] as? String, "claude-haiku-4-5")
+    }
+
+    // MARK: - 多模型
+
+    func testOpenCodeWritesMultipleModels() throws {
+        let p = provider(apps: [.opencode], extraModels: ["gpt-5", "claude-opus-4-6"])
+        try OpenCodeProviderWriter().apply(p)
+
+        let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .opencode))
+        let json = try XCTUnwrap(OpenCodeConfigFile.read(url))
+        let providers = try XCTUnwrap(json["providers"] as? [String: Any])
+        let entry = try XCTUnwrap(providers[p.providerID] as? [String: Any])
+        let models = try XCTUnwrap(entry["models"] as? [String: Any])
+
+        XCTAssertEqual(models.count, 3)
+        XCTAssertEqual(json["model"] as? String, "\(p.providerID)/qwen3-coder")
+    }
+
+    func testGrokWritesMultipleModelsAndScopesCleanup() throws {
+        let other = provider(name: "Other", model: "other-model", apps: [.grok])
+        try GrokProviderWriter().apply(other)
+
+        let p = provider(apps: [.grok], extraModels: ["gpt-5", "claude-opus-4-6"])
+        try GrokProviderWriter().apply(p)
+
+        let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .grok))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("[model.\"\(p.providerID)\"]"))
+        XCTAssertTrue(text.contains("[model.\"\(p.providerID)-2\"]"))
+        XCTAssertTrue(text.contains("[model.\"\(p.providerID)-3\"]"))
+        XCTAssertTrue(text.contains("[model.\"\(other.providerID)\"]"))
+        XCTAssertTrue(text.contains("default = \"\(p.providerID)\""))
+    }
+
+    func testPiWritesMultipleModels() throws {
+        let p = provider(apps: [.pi], extraModels: ["gpt-5", "claude-opus-4-6"])
+        try PiProviderWriter().apply(p)
+
+        let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .pi))
+        let root = try XCTUnwrap(ConfigFileIO.readJSONObject(url))
+        let providers = try XCTUnwrap(root["providers"] as? [String: Any])
+        let entry = try XCTUnwrap(providers[p.providerID] as? [String: Any])
+        let models = try XCTUnwrap(entry["models"] as? [[String: Any]])
+
+        XCTAssertEqual(models.count, 3)
+        XCTAssertEqual(models.compactMap { $0["id"] as? String },
+                       ["qwen3-coder", "gpt-5", "claude-opus-4-6"])
+    }
+
+    func testHermesWritesNamedProviderWithMultipleModels() throws {
+        let p = provider(wire: .responses, apps: [.hermes], extraModels: ["gpt-5"])
+        try HermesProviderWriter().apply(p)
+
+        let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .hermes))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("  \(p.providerID):"))
+        XCTAssertTrue(text.contains("transport: \"codex_responses\""))
+        XCTAssertTrue(text.contains("default_model: \"qwen3-coder\""))
+        XCTAssertTrue(text.contains("\"qwen3-coder\":"))
+        XCTAssertTrue(text.contains("\"gpt-5\":"))
+
+        let editor = YamlBlockEditor(text: text)
+        XCTAssertEqual(
+            editor.nestedSubKeys(block: "providers", entry: p.providerID, subBlock: "models"),
+            ["qwen3-coder", "gpt-5"]
+        )
+
+        let imported = try XCTUnwrap(HermesProviderWriter().importedProvider())
+        XCTAssertEqual(imported.baseUrl, p.baseUrl)
+        XCTAssertEqual(imported.model, "qwen3-coder")
+        XCTAssertEqual(imported.wireAPI, .responses)
+        XCTAssertEqual(imported.extraModels, ["gpt-5"])
+        XCTAssertEqual(imported.apiKey, "sk-test")
+    }
 
     func testGrokMCPWriterPreservesUnmanagedServers() throws {
         let url = try XCTUnwrap(CLITargetPaths.mcpFile(for: .grok))

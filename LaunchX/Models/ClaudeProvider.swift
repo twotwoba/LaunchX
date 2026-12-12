@@ -75,6 +75,7 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
     var sortIndex: Int
     var apps: Set<AppTarget>
     var wireAPI: ProviderWireAPI
+    var extraModels: [String]
 
     /// 旧字段：任意 app 上处于激活态即视为 true；写入时映射回 currentApps
     var isCurrent: Bool {
@@ -96,7 +97,8 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         sortIndex: Int = 0,
         apps: Set<AppTarget> = [.claude],
         wireAPI: ProviderWireAPI? = nil,
-        currentApps: Set<AppTarget>? = nil
+        currentApps: Set<AppTarget>? = nil,
+        extraModels: [String] = []
     ) {
         self.id = id
         self.name = name
@@ -111,12 +113,14 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         self.apps = apps
         self.wireAPI = wireAPI ?? Self.inferredWireAPI(for: apps)
         self.currentApps = (currentApps ?? (isCurrent ? apps : [])).intersection(apps)
+        self.extraModels = extraModels
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, settingsConfig, category, websiteUrl, notes
         case icon, iconColor, isCurrent, createdAt, sortIndex, apps
         case currentApps, wireAPI
+        case extraModels
     }
 
     // 向后兼容：apps / currentApps / wireAPI 缺失时的默认值
@@ -140,6 +144,7 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
 
         wireAPI = (try container.decodeIfPresent(ProviderWireAPI.self, forKey: .wireAPI))
             ?? Self.inferredWireAPI(for: apps)
+        extraModels = (try container.decodeIfPresent([String].self, forKey: .extraModels)) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -158,6 +163,7 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         try container.encode(apps, forKey: .apps)
         try container.encode(currentApps, forKey: .currentApps)
         try container.encode(wireAPI, forKey: .wireAPI)
+        try container.encode(extraModels, forKey: .extraModels)
     }
 
     // MARK: - 归一化字段
@@ -183,6 +189,21 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         settingsConfig["MODEL"]
             ?? settingsConfig["ANTHROPIC_MODEL"]
             ?? settingsConfig["CODEX_MODEL"]
+    }
+
+    /// 主模型 + 附加模型（去重、保持顺序）
+    var allModels: [String] {
+        var result: [String] = []
+        if let model, !model.isEmpty {
+            result.append(model)
+        }
+        for item in extraModels {
+            let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, !result.contains(trimmed) {
+                result.append(trimmed)
+            }
+        }
+        return result
     }
 
     /// 上下文窗口
@@ -250,7 +271,11 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         }
         if let model, !model.isEmpty {
             env["ANTHROPIC_MODEL"] = model
-            env["ANTHROPIC_SMALL_FAST_MODEL"] = model
+            let smallFast = env["ANTHROPIC_SMALL_FAST_MODEL"]?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if smallFast == nil || smallFast?.isEmpty == true {
+                env["ANTHROPIC_SMALL_FAST_MODEL"] = model
+            }
         }
         return env
     }

@@ -129,6 +129,50 @@ struct YamlBlockEditor {
         return result
     }
 
+    /// 读取二级条目下的三级 key（例如 providers.<name>.models.<model>）
+    func nestedSubKeys(block: String, entry: String, subBlock: String) -> [String] {
+        guard let range = blockRange(block) else { return [] }
+        let blockLines = Array(lines[range.header..<range.end])
+        guard let idx = entryIndex(in: blockLines, entry: entry) else { return [] }
+
+        var subIndex: Int?
+        var i = idx + 1
+        while i < blockLines.count {
+            let line = blockLines[i]
+            if isBlankOrComment(line) {
+                i += 1
+                continue
+            }
+            if indent(of: line) <= 2 { break }
+            if indent(of: line) == 4, line.trimmingCharacters(in: .whitespaces).hasPrefix("\(subBlock):") {
+                subIndex = i
+                break
+            }
+            i += 1
+        }
+        guard let start = subIndex else { return [] }
+
+        var keys: [String] = []
+        var j = start + 1
+        while j < blockLines.count {
+            let line = blockLines[j]
+            if isBlankOrComment(line) {
+                j += 1
+                continue
+            }
+            if indent(of: line) <= 4 { break }
+            if indent(of: line) == 6 {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if let colon = trimmed.firstIndex(of: ":") {
+                    let key = unquote(String(trimmed[..<colon]).trimmingCharacters(in: .whitespaces))
+                    if !key.isEmpty { keys.append(key) }
+                }
+            }
+            j += 1
+        }
+        return keys
+    }
+
     // MARK: - 内部
 
     private func removeNestedEntryLines(_ blockLines: inout [String], entry: String) {

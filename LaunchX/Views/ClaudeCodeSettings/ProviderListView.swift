@@ -162,6 +162,15 @@ struct ProviderRowView: View {
                     Text(provider.category.displayName)
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
+                    if provider.allModels.count > 1 {
+                        Text("\(provider.allModels.count) models")
+                            .font(.system(size: 9))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.secondary.opacity(0.12))
+                            .cornerRadius(3)
+                    }
                 }
                 if let baseUrl = provider.baseUrl {
                     Text(baseUrl)

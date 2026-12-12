@@ -36,7 +36,10 @@ enum AppTarget: String, Codable, CaseIterable, Hashable {
         switch self {
         case .claude: return "ClaudeLogo"
         case .codex: return "OpenAILogo"
-        default: return nil
+        case .opencode: return "OpenCodeLogo"
+        case .grok: return "GrokLogo"
+        case .hermes: return "HermesLogo"
+        case .pi: return "PiLogo"
         }
     }
 
