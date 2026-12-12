@@ -427,6 +427,17 @@ final class SnippetService: ObservableObject {
             name: NSNotification.Name("SnippetsDidChange"), object: nil)
     }
 
+    /// 用备份数据整体替换 snippets（写盘 + 刷新内存 + 重启监听 + 通知）
+    func replaceAll(_ newSnippets: [SnippetItem]) {
+        snippets = newSnippets
+        saveSnippets()
+        if isMonitoring {
+            restartMonitoring()
+        }
+        NotificationCenter.default.post(
+            name: NSNotification.Name("SnippetsDidChange"), object: nil)
+    }
+
     /// 添加默认示例 snippets
     private func addDefaultSnippets() {
         let defaults = [

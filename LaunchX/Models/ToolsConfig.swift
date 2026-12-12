@@ -35,57 +35,57 @@ struct ToolsConfig: Codable {
 
     // MARK: - 持久化
 
-    private static let configKey = "ToolsConfig"
-    private static let migrationKey = "ToolsConfigMigrated"
-    private static let defaultWebLinksAddedKey = "DefaultWebLinksAdded"
-    private static let defaultUtilitiesAddedKey = "DefaultUtilitiesAdded"
-    private static let defaultSystemCommandsAddedKey = "DefaultSystemCommandsAdded"
-    private static let coreAppsAddedKey = "CoreAppsAdded"
+    static let configKey = "ToolsConfig"
+    static let migrationKey = "ToolsConfigMigrated"
+    static let defaultWebLinksAddedKey = "DefaultWebLinksAdded"
+    static let defaultUtilitiesAddedKey = "DefaultUtilitiesAdded"
+    static let defaultSystemCommandsAddedKey = "DefaultSystemCommandsAdded"
+    static let coreAppsAddedKey = "CoreAppsAdded"
 
     /// 从 UserDefaults 加载配置（含自动迁移）
-    static func load() -> ToolsConfig {
+    static func load(from defaults: UserDefaults = .standard) -> ToolsConfig {
         // 1. 尝试加载新格式
-        if let data = UserDefaults.standard.data(forKey: configKey),
+        if let data = defaults.data(forKey: configKey),
             var config = try? JSONDecoder().decode(ToolsConfig.self, from: data)
         {
             var needsSave = false
 
             // 检查是否需要添加默认网页直达
-            if !UserDefaults.standard.bool(forKey: defaultWebLinksAddedKey) {
+            if !defaults.bool(forKey: defaultWebLinksAddedKey) {
                 config.addDefaultWebLinksIfNeeded()
-                UserDefaults.standard.set(true, forKey: defaultWebLinksAddedKey)
+                defaults.set(true, forKey: defaultWebLinksAddedKey)
                 needsSave = true
             }
 
             // 检查是否需要添加默认实用工具
-            if !UserDefaults.standard.bool(forKey: defaultUtilitiesAddedKey) {
+            if !defaults.bool(forKey: defaultUtilitiesAddedKey) {
                 config.addDefaultUtilitiesIfNeeded()
-                UserDefaults.standard.set(true, forKey: defaultUtilitiesAddedKey)
+                defaults.set(true, forKey: defaultUtilitiesAddedKey)
                 needsSave = true
             }
 
             // 检查是否需要添加默认系统命令
-            if !UserDefaults.standard.bool(forKey: defaultSystemCommandsAddedKey) {
+            if !defaults.bool(forKey: defaultSystemCommandsAddedKey) {
                 config.addDefaultSystemCommandsIfNeeded()
-                UserDefaults.standard.set(true, forKey: defaultSystemCommandsAddedKey)
+                defaults.set(true, forKey: defaultSystemCommandsAddedKey)
                 needsSave = true
             }
 
             // 检查是否需要添加核心应用别名
-            if !UserDefaults.standard.bool(forKey: ToolsConfig.coreAppsAddedKey) {
+            if !defaults.bool(forKey: ToolsConfig.coreAppsAddedKey) {
                 config.addCoreAppsIfNeeded()
-                UserDefaults.standard.set(true, forKey: ToolsConfig.coreAppsAddedKey)
+                defaults.set(true, forKey: ToolsConfig.coreAppsAddedKey)
                 needsSave = true
             }
 
             if needsSave {
-                config.save()
+                config.save(to: defaults)
             }
             return config
         }
 
         // 2. 尝试迁移旧格式
-        if !UserDefaults.standard.bool(forKey: migrationKey),
+        if !defaults.bool(forKey: migrationKey),
             let migrated = migrateFromCustomItemsConfig()
         {
             var config = migrated
@@ -95,12 +95,12 @@ struct ToolsConfig: Codable {
             config.addDefaultSystemCommandsIfNeeded()
             config.addCoreAppsIfNeeded()
             // 先设置标记，避免循环
-            UserDefaults.standard.set(true, forKey: ToolsConfig.migrationKey)
-            UserDefaults.standard.set(true, forKey: ToolsConfig.coreAppsAddedKey)
-            UserDefaults.standard.set(true, forKey: ToolsConfig.defaultWebLinksAddedKey)
-            UserDefaults.standard.set(true, forKey: defaultUtilitiesAddedKey)
-            UserDefaults.standard.set(true, forKey: defaultSystemCommandsAddedKey)
-            config.save()
+            defaults.set(true, forKey: ToolsConfig.migrationKey)
+            defaults.set(true, forKey: ToolsConfig.coreAppsAddedKey)
+            defaults.set(true, forKey: ToolsConfig.defaultWebLinksAddedKey)
+            defaults.set(true, forKey: defaultUtilitiesAddedKey)
+            defaults.set(true, forKey: defaultSystemCommandsAddedKey)
+            config.save(to: defaults)
             return config
         }
 
@@ -109,11 +109,11 @@ struct ToolsConfig: Codable {
         config.tools = defaultWebLinks() + defaultUtilities() + defaultSystemCommands()
         config.addCoreAppsIfNeeded()
         // 先设置标记，避免循环
-        UserDefaults.standard.set(true, forKey: ToolsConfig.defaultWebLinksAddedKey)
-        UserDefaults.standard.set(true, forKey: ToolsConfig.defaultUtilitiesAddedKey)
-        UserDefaults.standard.set(true, forKey: ToolsConfig.defaultSystemCommandsAddedKey)
-        UserDefaults.standard.set(true, forKey: ToolsConfig.coreAppsAddedKey)
-        config.save()
+        defaults.set(true, forKey: ToolsConfig.defaultWebLinksAddedKey)
+        defaults.set(true, forKey: ToolsConfig.defaultUtilitiesAddedKey)
+        defaults.set(true, forKey: ToolsConfig.defaultSystemCommandsAddedKey)
+        defaults.set(true, forKey: ToolsConfig.coreAppsAddedKey)
+        config.save(to: defaults)
         return config
     }
 
@@ -350,9 +350,9 @@ struct ToolsConfig: Codable {
     }
 
     /// 保存配置到 UserDefaults
-    func save() {
+    func save(to defaults: UserDefaults = .standard) {
         if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data, forKey: ToolsConfig.configKey)
+            defaults.set(data, forKey: ToolsConfig.configKey)
             // 发送配置变化通知
             NotificationCenter.default.post(name: .toolsConfigDidChange, object: nil)
             // 过渡期：同时发送旧通知以保持兼容

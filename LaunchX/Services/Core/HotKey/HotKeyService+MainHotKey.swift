@@ -53,8 +53,11 @@ extension HotKeyService {
             let savedKeyCode = UserDefaults.standard.object(forKey: "hotKeyKeyCode") as? Int
             let savedModifiers = UserDefaults.standard.object(forKey: "hotKeyModifiers") as? Int
 
-            if let key = savedKeyCode, let mods = savedModifiers {
+            if let key = savedKeyCode, key != 0, let mods = savedModifiers {
                 registerMainHotKey(keyCode: UInt32(key), modifiers: UInt32(mods))
+            } else if savedKeyCode != nil {
+                // 键位显式存为 0：备份中记录的就是「未设置主快捷键」，不要回填默认快捷键
+                clearHotKey()
             } else {
                 registerMainHotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey))
             }

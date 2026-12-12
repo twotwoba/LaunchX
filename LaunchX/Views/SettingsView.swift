@@ -145,6 +145,29 @@ struct GeneralSettingsView: View {
                     KeyRemapSettingsView()
                 }
 
+                SettingsCard("备份") {
+                    SettingsCardRow(
+                        "导出与导入",
+                        subtitle: "包含通用、搜索、工具、扩展、AI 与性能的全部设置和快捷键"
+                    ) {
+                        HStack(spacing: 8) {
+                            backupButton("导出", systemImage: "square.and.arrow.up") {
+                                BackupService.shared.exportConfiguration()
+                            }
+                            backupButton("导入", systemImage: "square.and.arrow.down") {
+                                BackupService.shared.importConfiguration()
+                            }
+                        }
+                    }
+
+                    SettingsCardDivider()
+
+                    Text("文件含 API Key 等敏感信息，请妥善保管；不含登录时打开、系统权限与历史记录。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.vertical, 9)
+                }
+
                 PermissionSettingsView()
             }
             .padding(16)
@@ -152,6 +175,22 @@ struct GeneralSettingsView: View {
     }
 
     // MARK: - Launch at Login Logic
+
+    private func backupButton(
+        _ title: String, systemImage: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11))
+                Text(title)
+                    .font(.system(size: 12))
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .focusable(false)
+    }
 
     private func checkLaunchAtLoginStatus() {
         if #available(macOS 13.0, *) {

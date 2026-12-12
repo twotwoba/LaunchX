@@ -110,30 +110,6 @@ struct AdvancedExtensionsView: View {
             }
 
             Spacer(minLength: 0)
-
-            SettingsSidebarFooter {
-                HStack(spacing: 8) {
-                    Button {
-                        BackupService.shared.exportConfiguration()
-                    } label: {
-                        Label("导出", systemImage: "square.and.arrow.up")
-                            .font(.system(size: 12))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .focusable(false)
-
-                    Button {
-                        BackupService.shared.importConfiguration()
-                    } label: {
-                        Label("导入", systemImage: "square.and.arrow.down")
-                            .font(.system(size: 12))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .focusable(false)
-                }
-            }
         }
     }
 

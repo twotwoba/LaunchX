@@ -98,7 +98,7 @@ struct SearchConfig: Codable, Equatable {
 
     // MARK: - Persistence
 
-    private static let configKey = "SearchConfig"
+    static let configKey = "SearchConfig"
 
     static func load() -> SearchConfig {
         guard let data = UserDefaults.standard.data(forKey: configKey),
