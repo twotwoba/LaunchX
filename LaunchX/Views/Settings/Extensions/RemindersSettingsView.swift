@@ -5,61 +5,54 @@ struct RemindersSettingsView: View {
     @State private var isAuthorized = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // Header with icon, title, and toggle
-                HStack(spacing: SettingsHeaderStyle.iconTitleSpacing) {
-                    ExtensionHeaderIcon(type: .reminders)
-                    Text("提醒事项")
-                        .font(SettingsHeaderStyle.titleFont)
-                        .fontWeight(SettingsHeaderStyle.titleFontWeight)
-                    Spacer()
-
-                    Toggle("", isOn: $settings.isEnabled)
-                        .toggleStyle(.switch)
-                        .onChange(of: settings.isEnabled) { _, newValue in
-                            settings.save()
-                            if newValue && !isAuthorized {
-                                requestAuthorization()
-                            } else if !newValue {
-                                // 关闭时清空搜索面板中的提醒事项
-                                clearRemindersInSearchPanel()
-                            }
+        VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "提醒事项",
+                subtitle: "在搜索面板中显示今天和逾期的任务"
+            ) {
+                ExtensionHeaderIcon(type: .reminders)
+            } trailing: {
+                Toggle("", isOn: $settings.isEnabled)
+                    .toggleStyle(.switch)
+                    .onChange(of: settings.isEnabled) { _, newValue in
+                        settings.save()
+                        if newValue && !isAuthorized {
+                            requestAuthorization()
+                        } else if !newValue {
+                            // 关闭时清空搜索面板中的提醒事项
+                            clearRemindersInSearchPanel()
                         }
-                }
-                .padding(.horizontal, SettingsHeaderStyle.horizontalPadding)
-                .padding(.top, SettingsHeaderStyle.topPadding)
-                .padding(.bottom, SettingsHeaderStyle.bottomPadding)
-
-                Divider()
-
-                // Authorization status and button
-                if settings.isEnabled {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            Image(systemName: isAuthorized ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundColor(isAuthorized ? .green : .orange)
-                            Text(isAuthorized ? "已授权" : "未授权")
-                                .font(.subheadline)
-                            Spacer()
-                        }
-
-                        if !isAuthorized {
-                            Button("授权") {
-                                requestAuthorization()
-                            }
-                            .buttonStyle(.borderedProminent)
-                        }
-
-                        Text("提醒事项功能会从系统提醒事项 App 中获取今天和逾期的任务，并在搜索面板中显示。")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(20)
-                }
+            }
 
-                Spacer()
+            SettingsPaneScroll {
+                SettingsCard("权限") {
+                    SettingsCardRow(
+                        "提醒事项访问",
+                        subtitle: "用于读取今天和逾期的提醒事项；关闭后将不再出现在搜索结果中"
+                    ) {
+                        HStack(spacing: 8) {
+                            HStack(spacing: 4) {
+                                Image(
+                                    systemName: isAuthorized
+                                        ? "checkmark.circle.fill"
+                                        : "exclamationmark.triangle.fill"
+                                )
+                                Text(isAuthorized ? "已授权" : "未授权")
+                            }
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(isAuthorized ? Color.green : Color.orange)
+
+                            if !isAuthorized {
+                                Button("授权") {
+                                    requestAuthorization()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                }
             }
         }
         .onAppear {
@@ -78,7 +71,8 @@ struct RemindersSettingsView: View {
     }
 
     private func clearRemindersInSearchPanel() {
-        NotificationCenter.default.post(name: Notification.Name("ClearRemindersNotification"), object: nil)
+        NotificationCenter.default.post(
+            name: Notification.Name("ClearRemindersNotification"), object: nil)
     }
 }
 

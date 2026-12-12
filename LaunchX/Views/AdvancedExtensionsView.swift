@@ -99,52 +99,42 @@ struct AdvancedExtensionsView: View {
     }
 
     private var extensionList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        SettingsSidebarContainer {
             ForEach(AdvancedExtensionType.availableCases) { type in
-                ExtensionSidebarItem(
-                    type: type,
-                    isSelected: selectedExtension == type
-                ) {
-                    selectedExtension = type
-                }
+                SettingsSidebarItem(
+                    title: type.rawValue,
+                    isSelected: selectedExtension == type,
+                    action: { selectedExtension = type },
+                    leading: { ExtensionHeaderIcon(type: type, size: 20) }
+                )
             }
-            Spacer()
-            Divider()
-                .padding(.horizontal, 8)
-            HStack(spacing: 8) {
-                Button(action: {
-                    BackupService.shared.exportConfiguration()
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 11))
-                        Text("导出")
-                            .font(.system(size: 12))
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .focusable(false)
 
-                Button(action: {
-                    BackupService.shared.importConfiguration()
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "square.and.arrow.down")
-                            .font(.system(size: 11))
-                        Text("导入")
+            Spacer(minLength: 0)
+
+            SettingsSidebarFooter {
+                HStack(spacing: 8) {
+                    Button {
+                        BackupService.shared.exportConfiguration()
+                    } label: {
+                        Label("导出", systemImage: "square.and.arrow.up")
                             .font(.system(size: 12))
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .focusable(false)
+
+                    Button {
+                        BackupService.shared.importConfiguration()
+                    } label: {
+                        Label("导入", systemImage: "square.and.arrow.down")
+                            .font(.system(size: 12))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .focusable(false)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .focusable(false)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
         }
-        .padding(.top, 12)
-        .background(Color(nsColor: .controlBackgroundColor))
     }
 
     @ViewBuilder
@@ -166,88 +156,6 @@ struct AdvancedExtensionsView: View {
             RemindersSettingsView()
         case .currency:
             CurrencySettingsView()
-        }
-    }
-}
-
-struct ExtensionSidebarItem: View {
-    let iconImageName: String?
-    let sfSymbolName: String
-    let iconColor: Color
-    let systemAppIcon: NSImage?
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    init(
-        type: AdvancedExtensionType,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) {
-        self.iconImageName = type.iconImageName
-        self.sfSymbolName = type.sfSymbolName
-        self.iconColor = type.iconColor
-        self.systemAppIcon = type.systemAppBundleId.flatMap {
-            AdvancedExtensionType.systemAppIcon(forBundleId: $0)
-        }
-        self.title = type.rawValue
-        self.isSelected = isSelected
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                iconView
-                Text(title)
-                    .foregroundColor(.primary)
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-            .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear)
-            .cornerRadius(6)
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .padding(.horizontal, 8)
-    }
-
-    /// 侧边栏图标：品牌 logo 直接展示；功能项用「渐变圆角方块 + 白色 SF Symbol」，
-    /// 使其视觉权重与品牌 logo 接近，整体更精致统一。两类图标统一放在 20×20 容器中，
-    /// 保证多行之间的文字左边缘对齐。
-    @ViewBuilder
-    private var iconView: some View {
-        if let imageName = iconImageName, let logo = NSImage(named: imageName) {
-            Image(nsImage: logo)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 18, height: 18)
-                .frame(width: 20, height: 20)
-        } else if let appIcon = systemAppIcon {
-            // macOS 自带应用图标（提醒事项 / 终端）：按 bundle id 取真实 App 图标，
-            // 与品牌 logo 同样以图片方式渲染，比 SF Symbol 更精致。
-            Image(nsImage: appIcon)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 20, height: 20)
-        } else {
-            ZStack {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [iconColor.opacity(0.82), iconColor],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                Image(systemName: sfSymbolName)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-            .frame(width: 20, height: 20)
-            .shadow(color: .black.opacity(0.12), radius: 0.5, y: 0.5)
         }
     }
 }

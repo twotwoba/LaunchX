@@ -13,40 +13,29 @@ struct ClipboardSettingsView: View {
     @State private var itemCount: Int = 0
     @State private var totalSize: Int64 = 0
 
-    private let labelWidth: CGFloat = 160
-
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // 标题行
-                HStack(spacing: SettingsHeaderStyle.iconTitleSpacing) {
-                    ExtensionHeaderIcon(type: .clipboard)
-                    Text("剪贴板")
-                        .font(SettingsHeaderStyle.titleFont)
-                        .fontWeight(SettingsHeaderStyle.titleFontWeight)
-                    Spacer()
-                    Toggle("", isOn: $settings.isEnabled)
-                        .toggleStyle(.switch)
-                        .onChange(of: settings.isEnabled) { _, newValue in
-                            settings.save()
-                            if newValue {
-                                ClipboardService.shared.startMonitoring()
-                            } else {
-                                ClipboardService.shared.stopMonitoring()
-                            }
+        VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "剪贴板",
+                subtitle: "历史记录、快捷键与忽略规则"
+            ) {
+                ExtensionHeaderIcon(type: .clipboard)
+            } trailing: {
+                Toggle("", isOn: $settings.isEnabled)
+                    .toggleStyle(.switch)
+                    .onChange(of: settings.isEnabled) { _, newValue in
+                        settings.save()
+                        if newValue {
+                            ClipboardService.shared.startMonitoring()
+                        } else {
+                            ClipboardService.shared.stopMonitoring()
                         }
-                }
-                .padding(.horizontal, SettingsHeaderStyle.horizontalPadding)
-                .padding(.top, SettingsHeaderStyle.topPadding)
-                .padding(.bottom, SettingsHeaderStyle.bottomPadding)
+                    }
+            }
 
-                Divider()
-
-                // 快捷键设置
-                Group {
-                    HStack {
-                        Text("打开剪贴板快捷键:")
-                            .frame(width: labelWidth, alignment: .trailing)
+            SettingsPaneScroll {
+                SettingsCard("快捷键") {
+                    SettingsCardRow("打开剪贴板") {
                         ClipboardHotKeyButton(
                             keyCode: $settings.hotKeyCode,
                             modifiers: $settings.hotKeyModifiers,
@@ -59,12 +48,11 @@ struct ClipboardSettingsView: View {
                                 modifiers: settings.hotKeyModifiers
                             )
                         }
-                        Spacer()
                     }
 
-                    HStack {
-                        Text("纯文本粘贴快捷键:")
-                            .frame(width: labelWidth, alignment: .trailing)
+                    SettingsCardDivider()
+
+                    SettingsCardRow("纯文本粘贴") {
                         ClipboardHotKeyButton(
                             keyCode: $settings.plainTextHotKeyCode,
                             modifiers: $settings.plainTextHotKeyModifiers,
@@ -77,12 +65,11 @@ struct ClipboardSettingsView: View {
                                 modifiers: settings.plainTextHotKeyModifiers
                             )
                         }
-                        Spacer()
                     }
 
-                    HStack {
-                        Text("贴图快捷键:")
-                            .frame(width: labelWidth, alignment: .trailing)
+                    SettingsCardDivider()
+
+                    SettingsCardRow("贴图") {
                         ClipboardHotKeyButton(
                             keyCode: Binding(
                                 get: { settings.pinHotKeyCode ?? 0 },
@@ -102,17 +89,11 @@ struct ClipboardSettingsView: View {
                                 modifiers: settings.pinHotKeyModifiers ?? 0
                             )
                         }
-                        Spacer()
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
 
-                // 行为设置
-                Group {
-                    HStack {
-                        Text("鼠标点击粘贴:")
-                            .frame(width: labelWidth, alignment: .trailing)
+                SettingsCard("行为") {
+                    SettingsCardRow("鼠标点击粘贴") {
                         Picker("", selection: $settings.clickMode) {
                             ForEach(ClipboardClickMode.allCases, id: \.self) { mode in
                                 Text(mode.displayName).tag(mode)
@@ -124,20 +105,15 @@ struct ClipboardSettingsView: View {
                         .onChange(of: settings.clickMode) { _, _ in
                             settings.save()
                         }
-                        Spacer()
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
 
-                Divider()
-                    .padding(.top, 16)
-
-                // 存储设置
-                Group {
-                    HStack {
-                        Text("记录保留条数:")
-                            .frame(width: labelWidth, alignment: .trailing)
+                SettingsCard("存储") {
+                    SettingsCardRow(
+                        "记录保留条数",
+                        subtitle:
+                            "已存储 \(itemCount) 条记录，占用 \(ByteCountFormatter.string(fromByteCount: totalSize, countStyle: .file))"
+                    ) {
                         Picker("", selection: $settings.historyLimit) {
                             ForEach(ClipboardHistoryLimit.allCases, id: \.self) { limit in
                                 Text(limit.displayName).tag(limit)
@@ -149,12 +125,11 @@ struct ClipboardSettingsView: View {
                         .onChange(of: settings.historyLimit) { _, _ in
                             settings.save()
                         }
-                        Spacer()
                     }
 
-                    HStack {
-                        Text("记录保留时长:")
-                            .frame(width: labelWidth, alignment: .trailing)
+                    SettingsCardDivider()
+
+                    SettingsCardRow("记录保留时长") {
                         Picker("", selection: $settings.retentionDays) {
                             ForEach(ClipboardRetentionDays.allCases, id: \.self) { days in
                                 Text(days.displayName).tag(days)
@@ -166,12 +141,11 @@ struct ClipboardSettingsView: View {
                         .onChange(of: settings.retentionDays) { _, _ in
                             settings.save()
                         }
-                        Spacer()
                     }
 
-                    HStack {
-                        Text("剪贴板容量限制:")
-                            .frame(width: labelWidth, alignment: .trailing)
+                    SettingsCardDivider()
+
+                    SettingsCardRow("容量限制") {
                         Picker("", selection: $settings.capacityLimit) {
                             ForEach(ClipboardCapacityLimit.allCases, id: \.self) { limit in
                                 Text(limit.displayName).tag(limit)
@@ -183,67 +157,63 @@ struct ClipboardSettingsView: View {
                         .onChange(of: settings.capacityLimit) { _, _ in
                             settings.save()
                         }
-                        Spacer()
-                    }
-
-                    // 统计信息
-                    HStack {
-                        Text("")
-                            .frame(width: labelWidth, alignment: .trailing)
-                        Text(
-                            "已存储 \(itemCount) 条记录，占用 \(ByteCountFormatter.string(fromByteCount: totalSize, countStyle: .file))"
-                        )
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        Spacer()
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
 
-                Divider()
-                    .padding(.top, 16)
-
-                // 忽略应用列表
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("忽略以下应用")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        Spacer()
-                        Button(action: { showAppPicker = true }) {
+                SettingsCard(
+                    "忽略的应用",
+                    contentPadding: .settingsCardList,
+                    accessory: {
+                        Button {
+                            showAppPicker = true
+                        } label: {
                             Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .medium))
                         }
                         .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help("添加要忽略的应用")
                     }
-
-                    Text("来自以下应用的剪贴板内容将不会被记录")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    ForEach(ignoredApps, id: \.bundleId) { app in
-                        HStack {
-                            Image(nsImage: app.icon)
-                                .resizable()
-                                .frame(width: 24, height: 24)
-                            Text(app.name)
-                                .font(.system(size: 13))
-                            Spacer()
-                            Button(action: { removeIgnoredApp(app.bundleId) }) {
-                                Image(systemName: "trash")
-                                    .foregroundColor(.secondary)
+                ) {
+                    if ignoredApps.isEmpty {
+                        SettingsEmptyState(
+                            systemImage: "app.badge.checkmark",
+                            title: "未忽略任何应用",
+                            message: "所有应用的剪贴板内容都会被记录"
+                        )
+                    } else {
+                        ForEach(Array(ignoredApps.enumerated()), id: \.element.bundleId) {
+                            index, app in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
                             }
-                            .buttonStyle(.plain)
+
+                            SettingsListRow(
+                                title: app.name,
+                                subtitle: app.bundleId,
+                                leading: {
+                                    Image(nsImage: app.icon)
+                                        .resizable()
+                                        .frame(width: 20, height: 20)
+                                },
+                                trailing: { _ in
+                                    Button {
+                                        removeIgnoredApp(app.bundleId)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 12))
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .help("移除")
+                                }
+                            )
                         }
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 8)
-                        .background(Color(nsColor: .controlBackgroundColor))
-                        .cornerRadius(6)
                     }
                 }
-                .padding(20)
 
-                Spacer()
+                SettingsFootnote("来自忽略列表的应用，其剪贴板内容不会被记录。")
             }
         }
         .onAppear {

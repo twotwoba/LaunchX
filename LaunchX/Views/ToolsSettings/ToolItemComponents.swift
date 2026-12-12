@@ -4,7 +4,6 @@ import SwiftUI
 struct ToolItemRow: View {
     @Binding var tool: ToolItem
     let viewModel: ToolsViewModel  // 移除 @ObservedObject 避免不必要的重绘
-    let isEvenRow: Bool
     var focusedField: FocusState<UUID?>.Binding
     var onEdit: (() -> Void)?
 
@@ -12,6 +11,7 @@ struct ToolItemRow: View {
     @State private var showHotKeyPopover = false
     @State private var showExtensionHotKeyPopover = false
     @State private var displayIcon: NSImage?  // 缓存图标
+    @State private var isHovered = false
 
     /// 是否显示打开快捷键（实用工具不显示）
     private var showOpenHotKey: Bool {
@@ -76,7 +76,7 @@ struct ToolItemRow: View {
             if tool.isBuiltIn {
                 Text(tool.alias ?? "-")
                     .foregroundColor(.secondary)
-                    .frame(width: 70, alignment: .leading)
+                    .frame(width: ToolRowMetrics.aliasWidth, alignment: .leading)
             } else {
                 ToolAliasTextField(
                     text: $aliasText,
@@ -84,7 +84,7 @@ struct ToolItemRow: View {
                     toolId: tool.id,
                     focusedField: focusedField
                 )
-                .frame(width: 70)
+                .frame(width: ToolRowMetrics.aliasWidth)
                 .onAppear {
                     aliasText = tool.alias ?? ""
                 }
@@ -108,7 +108,7 @@ struct ToolItemRow: View {
                     hotKey: tool.hotKey,
                     onTap: { showHotKeyPopover = true }
                 )
-                .frame(width: 130)
+                .frame(width: ToolRowMetrics.hotKeyWidth)
                 .popover(isPresented: $showHotKeyPopover) {
                     ToolHotKeyRecorderPopover(
                         hotKey: Binding(
@@ -126,7 +126,7 @@ struct ToolItemRow: View {
             } else {
                 Text("-")
                     .foregroundColor(.secondary)
-                    .frame(width: 130)
+                    .frame(width: ToolRowMetrics.hotKeyWidth)
             }
 
             // 进入扩展快捷键
@@ -135,7 +135,7 @@ struct ToolItemRow: View {
                     hotKey: tool.extensionHotKey,
                     onTap: { showExtensionHotKeyPopover = true }
                 )
-                .frame(width: 130)
+                .frame(width: ToolRowMetrics.extensionHotKeyWidth)
                 .popover(isPresented: $showExtensionHotKeyPopover) {
                     ToolHotKeyRecorderPopover(
                         hotKey: Binding(
@@ -153,7 +153,7 @@ struct ToolItemRow: View {
             } else {
                 Text("-")
                     .foregroundColor(.secondary)
-                    .frame(width: 130)
+                    .frame(width: ToolRowMetrics.extensionHotKeyWidth)
             }
 
             // 启用开关
@@ -168,27 +168,35 @@ struct ToolItemRow: View {
                     }
                 )
             )
-            .toggleStyle(SwitchToggleStyle(tint: .accentColor))
-            .scaleEffect(0.7)
-            .frame(width: 44)
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .frame(width: ToolRowMetrics.toggleWidth)
 
             // 删除按钮（内置工具不显示）
             if canDelete {
                 Button(action: { viewModel.deleteTool(tool) }) {
                     Image(systemName: "trash")
+                        .font(.system(size: 12))
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.borderless)
-                .frame(width: 30)
+                .frame(width: ToolRowMetrics.deleteWidth)
+                .help("删除")
             } else {
                 Spacer()
-                    .frame(width: 30)
+                    .frame(width: ToolRowMetrics.deleteWidth)
             }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 16)
-        .background(isEvenRow ? Color.clear : Color(nsColor: .controlBackgroundColor).opacity(0.3))
+        .padding(.horizontal, SettingsMetrics.listRowHorizontal)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(isHovered ? Color(nsColor: LaunchXTheme.Color.rowHover) : Color.clear)
+        )
         .contentShape(Rectangle())
+        .onHover { hovering in
+            isHovered = hovering
+        }
         .onAppear {
             // 使用全局缓存加载图标
             IconCacheManager.shared.loadIcon(for: tool) { icon in

@@ -12,38 +12,24 @@ struct AITranslateSettingsView: View {
     @State private var editingModel: AIModelConfig?
     @State private var editingService: TranslateServiceConfig?
 
-    private let labelWidth: CGFloat = 160
-
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // 标题行
-                HStack(spacing: SettingsHeaderStyle.iconTitleSpacing) {
-                    Image(systemName: "character.bubble.fill")
-                        .font(.system(size: SettingsHeaderStyle.iconSize))
-                        .foregroundColor(.indigo)
-                        .frame(width: SettingsHeaderStyle.iconFrameSize, height: SettingsHeaderStyle.iconFrameSize)
-                    Text("AI 翻译")
-                        .font(SettingsHeaderStyle.titleFont)
-                        .fontWeight(SettingsHeaderStyle.titleFontWeight)
-                    Spacer()
-                    Toggle("", isOn: $settings.isEnabled)
-                        .toggleStyle(.switch)
-                        .onChange(of: settings.isEnabled) { _, _ in
-                            settings.save()
-                        }
-                }
-                .padding(.horizontal, SettingsHeaderStyle.horizontalPadding)
-                .padding(.top, SettingsHeaderStyle.topPadding)
-                .padding(.bottom, SettingsHeaderStyle.bottomPadding)
+        VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "AI 翻译",
+                subtitle: "选词翻译与输入翻译"
+            ) {
+                ExtensionHeaderIcon(type: .aiTranslate)
+            } trailing: {
+                Toggle("", isOn: $settings.isEnabled)
+                    .toggleStyle(.switch)
+                    .onChange(of: settings.isEnabled) { _, _ in
+                        settings.save()
+                    }
+            }
 
-                Divider()
-
-                // 快捷键设置
-                Group {
-                    HStack {
-                        Text("选词翻译快捷键:")
-                            .frame(width: labelWidth, alignment: .trailing)
+            SettingsPaneScroll {
+                SettingsCard("快捷键") {
+                    SettingsCardRow("选词翻译") {
                         TranslateHotKeyButton(
                             keyCode: $settings.selectionHotKeyCode,
                             modifiers: $settings.selectionHotKeyModifiers,
@@ -56,12 +42,11 @@ struct AITranslateSettingsView: View {
                                 modifiers: settings.selectionHotKeyModifiers
                             )
                         }
-                        Spacer()
                     }
 
-                    HStack {
-                        Text("输入翻译快捷键:")
-                            .frame(width: labelWidth, alignment: .trailing)
+                    SettingsCardDivider()
+
+                    SettingsCardRow("输入翻译") {
                         TranslateHotKeyButton(
                             keyCode: $settings.inputHotKeyCode,
                             modifiers: $settings.inputHotKeyModifiers,
@@ -74,50 +59,38 @@ struct AITranslateSettingsView: View {
                                 modifiers: settings.inputHotKeyModifiers
                             )
                         }
-                        Spacer()
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
 
-                Divider()
-                    .padding(.top, 16)
-
-                // AI 模型配置
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("AI 模型配置")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        Spacer()
-                        Button(action: { showAddModelSheet = true }) {
+                SettingsCard(
+                    "AI 模型配置",
+                    contentPadding: .settingsCardList,
+                    accessory: {
+                        Button {
+                            showAddModelSheet = true
+                        } label: {
                             Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .medium))
                         }
                         .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help("添加模型")
                     }
-
+                ) {
                     if settings.modelConfigs.isEmpty {
-                        HStack {
-                            Spacer()
-                            VStack(spacing: 8) {
-                                Image(systemName: "cpu")
-                                    .font(.title2)
-                                    .foregroundColor(.secondary)
-                                Text("暂无模型配置")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                Button("添加模型") {
-                                    showAddModelSheet = true
-                                }
-                                .buttonStyle(.bordered)
-                            }
-                            .padding(.vertical, 20)
-                            Spacer()
-                        }
-                        .background(Color(nsColor: .controlBackgroundColor))
-                        .cornerRadius(8)
+                        SettingsEmptyState(
+                            systemImage: "cpu",
+                            title: "暂无模型配置",
+                            message: "添加模型后即可用于翻译"
+                        )
                     } else {
-                        ForEach(settings.modelConfigs) { config in
+                        ForEach(Array(settings.modelConfigs.enumerated()), id: \.element.id) {
+                            index, config in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
+                            }
+
                             ModelConfigRow(
                                 config: config,
                                 isDefault: config.isDefault,
@@ -128,36 +101,46 @@ struct AITranslateSettingsView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
 
-                Divider()
-                    .padding(.top, 16)
-
-                // 翻译服务配置
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("翻译服务配置")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        Spacer()
-                        Button(action: { showAddServiceSheet = true }) {
+                SettingsCard(
+                    "翻译服务配置",
+                    contentPadding: .settingsCardList,
+                    accessory: {
+                        Button {
+                            showAddServiceSheet = true
+                        } label: {
                             Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .medium))
                         }
                         .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help("添加翻译服务")
                     }
-
-                    ForEach(settings.serviceConfigs) { config in
-                        ServiceConfigRow(
-                            config: config,
-                            onEdit: { editingService = config },
-                            onToggle: { toggleService(config) }
+                ) {
+                    if settings.serviceConfigs.isEmpty {
+                        SettingsEmptyState(
+                            systemImage: "character.bubble",
+                            title: "暂无翻译服务",
+                            message: "添加服务以配置翻译入口"
                         )
+                    } else {
+                        ForEach(Array(settings.serviceConfigs.enumerated()), id: \.element.id) {
+                            index, config in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
+                            }
+
+                            ServiceConfigRow(
+                                config: config,
+                                onEdit: { editingService = config },
+                                onToggle: { toggleService(config) }
+                            )
+                        }
                     }
                 }
-                .padding(20)
 
-                Spacer()
+                SettingsFootnote("模型用于翻译请求，服务决定翻译入口使用的提示词与默认模型。")
             }
         }
         .sheet(isPresented: $showAddModelSheet) {

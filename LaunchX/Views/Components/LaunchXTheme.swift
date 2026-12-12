@@ -37,6 +37,10 @@ enum LaunchXTheme {
         static let xl: CGFloat = 12
         static let rowInset: CGFloat = 8
         static let rowContentInset: CGFloat = 8
+        /// 设置面板内容区外边距
+        static let settingsPane: CGFloat = 20
+        /// 设置面板卡片间距
+        static let cardGap: CGFloat = 16
     }
 
     enum Radius {
@@ -44,6 +48,8 @@ enum LaunchXTheme {
         static let row: CGFloat = 10
         static let keyCap: CGFloat = 6
         static let badge: CGFloat = 6
+        /// 设置卡片圆角
+        static let card: CGFloat = 12
     }
 
     enum Size {
@@ -51,6 +57,8 @@ enum LaunchXTheme {
         static let sectionHeaderHeight: CGFloat = 28
         static let icon: CGFloat = 26
         static let keyCap: CGFloat = 18
+        /// 设置页侧边栏宽度
+        static let sidebarWidth: CGFloat = 200
     }
 
     enum Typography {

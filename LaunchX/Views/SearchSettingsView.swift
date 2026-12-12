@@ -10,81 +10,10 @@ struct SearchSettingsView: View {
 
     var body: some View {
         HSplitView {
-            // 左侧菜单
-            VStack(alignment: .leading, spacing: 0) {
-                Text("搜索设置")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 8)
+            sidebar
+                .frame(minWidth: 180, maxWidth: 200)
 
-                SidebarItem(
-                    icon: "doc.text",
-                    title: "文档搜索",
-                    color: .orange,
-                    isSelected: viewModel.selectedSection == .documentSearch
-                ) {
-                    viewModel.selectedSection = .documentSearch
-                }
-
-                SidebarItem(
-                    icon: "app.badge",
-                    title: "应用搜索",
-                    color: .blue,
-                    isSelected: viewModel.selectedSection == .appSearch
-                ) {
-                    viewModel.selectedSection = .appSearch
-                }
-
-                Text("系统集成")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-
-                SidebarItem(
-                    icon: "gearshape",
-                    title: "系统设置搜索",
-                    color: .gray,
-                    isSelected: viewModel.selectedSection == .systemSettings
-                ) {
-                    viewModel.selectedSection = .systemSettings
-                }
-
-                Text("隐私设置")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-
-                SidebarItem(
-                    icon: "doc.badge.ellipsis",
-                    title: "文档排除",
-                    color: .purple,
-                    isSelected: viewModel.selectedSection == .exclusions
-                ) {
-                    viewModel.selectedSection = .exclusions
-                }
-
-                SidebarItem(
-                    icon: "app.badge.checkmark",
-                    title: "应用排除",
-                    color: .red,
-                    isSelected: viewModel.selectedSection == .appExclusions
-                ) {
-                    viewModel.selectedSection = .appExclusions
-                }
-
-                Spacer()
-            }
-            .frame(width: 160)
-            .background(Color(nsColor: .controlBackgroundColor))
-
-            // 右侧内容
-            VStack {
+            VStack(spacing: 0) {
                 switch viewModel.selectedSection {
                 case .documentSearch:
                     DocumentSearchSettingsView(viewModel: viewModel)
@@ -101,36 +30,52 @@ struct SearchSettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
-}
 
-// MARK: - Sidebar Item
+    private var sidebar: some View {
+        SettingsSidebarContainer {
+            SettingsSidebarSectionHeader(title: "搜索设置")
 
-struct SidebarItem: View {
-    let icon: String
-    let title: String
-    let color: Color
-    let isSelected: Bool
-    let action: () -> Void
+            SettingsSidebarItem(
+                title: "文档搜索",
+                isSelected: viewModel.selectedSection == .documentSearch,
+                action: { viewModel.selectedSection = .documentSearch },
+                leading: { SettingsSidebarIcon(systemName: "doc.text", color: .orange) }
+            )
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .foregroundColor(color)
-                    .frame(width: 20)
-                Text(title)
-                    .foregroundColor(.primary)
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-            .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear)
-            .cornerRadius(6)
+            SettingsSidebarItem(
+                title: "应用搜索",
+                isSelected: viewModel.selectedSection == .appSearch,
+                action: { viewModel.selectedSection = .appSearch },
+                leading: { SettingsSidebarIcon(systemName: "app.badge", color: .blue) }
+            )
+
+            SettingsSidebarSectionHeader(title: "系统集成")
+
+            SettingsSidebarItem(
+                title: "系统设置搜索",
+                isSelected: viewModel.selectedSection == .systemSettings,
+                action: { viewModel.selectedSection = .systemSettings },
+                leading: { SettingsSidebarIcon(systemName: "gearshape", color: .gray) }
+            )
+
+            SettingsSidebarSectionHeader(title: "隐私设置")
+
+            SettingsSidebarItem(
+                title: "文档排除",
+                isSelected: viewModel.selectedSection == .exclusions,
+                action: { viewModel.selectedSection = .exclusions },
+                leading: { SettingsSidebarIcon(systemName: "doc.badge.ellipsis", color: .purple) }
+            )
+
+            SettingsSidebarItem(
+                title: "应用排除",
+                isSelected: viewModel.selectedSection == .appExclusions,
+                action: { viewModel.selectedSection = .appExclusions },
+                leading: { SettingsSidebarIcon(systemName: "app.badge.checkmark", color: .red) }
+            )
+
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .padding(.horizontal, 8)
     }
 }
 
@@ -139,66 +84,131 @@ struct SidebarItem: View {
 struct DocumentSearchSettingsView: View {
     @ObservedObject var viewModel: SearchSettingsViewModel
 
+    @State private var documentCount = 0
+    @State private var appCount = 0
+    @State private var fileCount = 0
+    @State private var lastIndexTime: Date?
+    @State private var indexingDuration: Double = 0
+
+    private static let statusDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter
+    }()
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // Header with buttons
-            HStack {
-                Text("文档搜索范围")
-                    .font(.headline)
-
-                Spacer()
-
-                Button("重建索引") {
-                    viewModel.rebuildSpotlightIndex()
-                }
-                .buttonStyle(.bordered)
-
-                Button("索引检查") {
-                    viewModel.checkIndexStatus()
-                }
-                .buttonStyle(.bordered)
-
+        VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "文档搜索",
+                subtitle: "搜索范围决定文档索引的目录"
+            ) {
+                SettingsSidebarIcon(systemName: "doc.text", color: .orange, size: 24)
+            } trailing: {
                 Button("恢复默认") {
                     viewModel.resetDocumentScopes()
                 }
                 .buttonStyle(.bordered)
-
-                Button(action: { viewModel.addDocumentScope() }) {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
 
-            // Scope list
-            List {
-                ForEach(viewModel.documentScopes, id: \.self) { scope in
-                    HStack {
-                        Image(systemName: folderIcon(for: scope))
-                            .foregroundColor(.blue)
-                        Text(scope.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        Spacer()
-                        Button(action: { viewModel.removeDocumentScope(scope) }) {
-                            Image(systemName: "trash")
-                                .foregroundColor(.secondary)
+            SettingsPaneScroll {
+                SettingsCard("搜索范围", contentPadding: .settingsCardList) {
+                    if viewModel.documentScopes.isEmpty {
+                        SettingsEmptyState(
+                            systemImage: "folder.badge.questionmark",
+                            title: "尚未添加搜索目录"
+                        )
+                    } else {
+                        ForEach(Array(viewModel.documentScopes.enumerated()), id: \.element) {
+                            index, scope in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
+                            }
+
+                            SettingsListRow(
+                                title: scope.replacingOccurrences(
+                                    of: NSHomeDirectory(), with: "~"),
+                                leading: {
+                                    Image(systemName: folderIcon(for: scope))
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 20)
+                                },
+                                trailing: { _ in
+                                    Button {
+                                        viewModel.removeDocumentScope(scope)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 12))
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .help("移除")
+                                }
+                            )
                         }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-            .listStyle(.bordered)
 
-            // Warning
-            HStack {
-                Image(systemName: "lightbulb")
-                    .foregroundColor(.yellow)
-                Text("勿添加系统文档路径，过大的搜索范围将无谓的消耗更多的电脑资源。可添加 APFS 及扩展日志格式的外置磁盘路径。")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                        SettingsCardDivider(leadingInset: SettingsMetrics.listRowHorizontal)
+                    }
+
+                    SettingsCardActionRow("添加文件夹") {
+                        viewModel.addDocumentScope()
+                    }
+                }
+
+                SettingsCard("索引") {
+                    SettingsCardRow(
+                        "已索引内容",
+                        subtitle:
+                            "\(documentCount) 篇文档 · \(appCount) 个应用 · \(fileCount) 个文件"
+                    ) {
+                        Button("重建索引") {
+                            viewModel.rebuildSpotlightIndex()
+                            refreshStatistics()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
+                    SettingsCardDivider()
+
+                    SettingsCardRow("索引状态", subtitle: statusText) {
+                        Button("索引检查") {
+                            refreshStatistics()
+                            viewModel.checkIndexStatus()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+
+                SettingsFootnote(
+                    "勿添加系统文档路径，过大的搜索范围会消耗更多电脑资源。可添加 APFS 及扩展日志格式的外置磁盘路径。",
+                    kind: .tip
+                )
             }
-            .padding(.top, 8)
         }
-        .padding(20)
+        .onAppear {
+            refreshStatistics()
+        }
+    }
+
+    private var statusText: String {
+        guard let lastIndexTime else {
+            return "尚未建立索引"
+        }
+        let time = Self.statusDateFormatter.string(from: lastIndexTime)
+        return "上次更新 \(time) · 耗时 \(String(format: "%.2f", indexingDuration))s"
+    }
+
+    private func refreshStatistics() {
+        let engine = SearchEngine.shared
+        documentCount = engine.totalCount
+        appCount = engine.appsCount
+        fileCount = engine.filesCount
+        lastIndexTime = engine.lastIndexTime
+        indexingDuration = engine.indexingDuration
     }
 
     private func folderIcon(for path: String) -> String {
@@ -216,43 +226,67 @@ struct AppSearchSettingsView: View {
     @ObservedObject var viewModel: SearchSettingsViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("应用搜索范围")
-                    .font(.headline)
-
-                Spacer()
-
+        VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "应用搜索",
+                subtitle: "选择参与应用搜索的目录"
+            ) {
+                SettingsSidebarIcon(systemName: "app.badge", color: .blue, size: 24)
+            } trailing: {
                 Button("恢复默认") {
                     viewModel.resetAppScopes()
                 }
                 .buttonStyle(.bordered)
-
-                Button(action: { viewModel.addAppScope() }) {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
 
-            List {
-                ForEach(viewModel.appScopes, id: \.self) { scope in
-                    HStack {
-                        Image(systemName: "app.badge")
-                            .foregroundColor(.blue)
-                        Text(scope)
-                        Spacer()
-                        Button(action: { viewModel.removeAppScope(scope) }) {
-                            Image(systemName: "trash")
-                                .foregroundColor(.secondary)
+            SettingsPaneScroll {
+                SettingsCard("应用搜索范围", contentPadding: .settingsCardList) {
+                    if viewModel.appScopes.isEmpty {
+                        SettingsEmptyState(
+                            systemImage: "folder.badge.questionmark",
+                            title: "尚未添加应用目录"
+                        )
+                    } else {
+                        ForEach(Array(viewModel.appScopes.enumerated()), id: \.element) {
+                            index, scope in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
+                            }
+
+                            SettingsListRow(
+                                title: scope.replacingOccurrences(
+                                    of: NSHomeDirectory(), with: "~"),
+                                leading: {
+                                    Image(systemName: "app.badge")
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 20)
+                                },
+                                trailing: { _ in
+                                    Button {
+                                        viewModel.removeAppScope(scope)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 12))
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .help("移除")
+                                }
+                            )
                         }
-                        .buttonStyle(.plain)
+
+                        SettingsCardDivider(leadingInset: SettingsMetrics.listRowHorizontal)
                     }
-                    .padding(.vertical, 4)
+
+                    SettingsCardActionRow("添加目录") {
+                        viewModel.addAppScope()
+                    }
                 }
             }
-            .listStyle(.bordered)
         }
-        .padding(20)
     }
 }
 
@@ -260,109 +294,160 @@ struct AppSearchSettingsView: View {
 
 struct ExclusionsSettingsView: View {
     @ObservedObject var viewModel: SearchSettingsViewModel
-    @State private var showAddMenu = false
-    @State private var isPathsExpanded = false
-    @State private var isExtensionsExpanded = false
-    @State private var isFolderNamesExpanded = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("搜索排除")
-                    .font(.headline)
-
-                Spacer()
-
+        VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "搜索排除",
+                subtitle: "被排除的内容不会进入索引与搜索结果"
+            ) {
+                SettingsSidebarIcon(systemName: "doc.badge.ellipsis", color: .purple, size: 24)
+            } trailing: {
                 Menu {
-                    Text("添加索引排除")
-                        .font(.caption)
-                    Divider()
                     Button("路径") { viewModel.addExcludedPath() }
                     Button("文档后缀") { viewModel.addExcludedExtension() }
                     Button("文件夹名称") { viewModel.addExcludedFolderName() }
                 } label: {
-                    Image(systemName: "plus")
+                    Label("添加", systemImage: "plus")
+                        .font(.system(size: 12))
                 }
                 .menuStyle(.borderlessButton)
-                .frame(width: 30)
+                .fixedSize()
             }
 
-            List {
-                // Excluded Paths
-                DisclosureGroup(isExpanded: $isPathsExpanded) {
-                    ForEach(viewModel.excludedPaths, id: \.self) { path in
-                        HStack {
-                            Image(systemName: "folder.badge.minus")
-                                .foregroundColor(.red)
-                            Text(path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                            Spacer()
-                            Button(action: { viewModel.removeExcludedPath(path) }) {
-                                Image(systemName: "trash")
-                                    .foregroundColor(.secondary)
+            SettingsPaneScroll {
+                exclusionCard(
+                    title: "按路径排除",
+                    count: viewModel.excludedPaths.count,
+                    addTitle: "添加排除路径",
+                    add: { viewModel.addExcludedPath() }
+                ) {
+                    if viewModel.excludedPaths.isEmpty {
+                        SettingsEmptyState(
+                            systemImage: "folder.badge.minus", title: "没有排除的路径")
+                    } else {
+                        ForEach(Array(viewModel.excludedPaths.enumerated()), id: \.element) {
+                            index, path in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
                             }
-                            .buttonStyle(.plain)
+
+                            exclusionRow(
+                                title: path.replacingOccurrences(
+                                    of: NSHomeDirectory(), with: "~"),
+                                icon: "folder.badge.minus",
+                                remove: { viewModel.removeExcludedPath(path) }
+                            )
                         }
                     }
-                } label: {
-                    Text("按路径排除 (\(viewModel.excludedPaths.count))")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation { isPathsExpanded.toggle() }
-                        }
                 }
 
-                // Excluded Extensions
-                DisclosureGroup(isExpanded: $isExtensionsExpanded) {
-                    ForEach(viewModel.excludedExtensions, id: \.self) { ext in
-                        HStack {
-                            Image(systemName: "doc.badge.minus")
-                                .foregroundColor(.orange)
-                            Text(".\(ext)")
-                            Spacer()
-                            Button(action: { viewModel.removeExcludedExtension(ext) }) {
-                                Image(systemName: "trash")
-                                    .foregroundColor(.secondary)
+                exclusionCard(
+                    title: "按后缀排除",
+                    count: viewModel.excludedExtensions.count,
+                    addTitle: "添加排除后缀",
+                    add: { viewModel.addExcludedExtension() }
+                ) {
+                    if viewModel.excludedExtensions.isEmpty {
+                        SettingsEmptyState(
+                            systemImage: "doc.badge.minus", title: "没有排除的文件后缀")
+                    } else {
+                        ForEach(Array(viewModel.excludedExtensions.enumerated()), id: \.element) {
+                            index, fileExtension in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
                             }
-                            .buttonStyle(.plain)
+
+                            exclusionRow(
+                                title: ".\(fileExtension)",
+                                icon: "doc.badge.minus",
+                                remove: { viewModel.removeExcludedExtension(fileExtension) }
+                            )
                         }
                     }
-                } label: {
-                    Text("按后缀排除 (\(viewModel.excludedExtensions.count))")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation { isExtensionsExpanded.toggle() }
-                        }
                 }
 
-                // Excluded Folder Names
-                DisclosureGroup(isExpanded: $isFolderNamesExpanded) {
-                    ForEach(viewModel.excludedFolderNames, id: \.self) { name in
-                        HStack {
-                            Image(systemName: "folder.badge.minus")
-                                .foregroundColor(.purple)
-                            Text(name)
-                            Spacer()
-                            Button(action: { viewModel.removeExcludedFolderName(name) }) {
-                                Image(systemName: "trash")
-                                    .foregroundColor(.secondary)
+                exclusionCard(
+                    title: "按文件夹名称排除",
+                    count: viewModel.excludedFolderNames.count,
+                    addTitle: "添加排除文件夹名称",
+                    add: { viewModel.addExcludedFolderName() }
+                ) {
+                    if viewModel.excludedFolderNames.isEmpty {
+                        SettingsEmptyState(
+                            systemImage: "folder.badge.minus", title: "没有排除的文件夹名称")
+                    } else {
+                        ForEach(
+                            Array(viewModel.excludedFolderNames.enumerated()), id: \.element
+                        ) { index, name in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
                             }
-                            .buttonStyle(.plain)
+
+                            exclusionRow(
+                                title: name,
+                                icon: "folder.badge.minus",
+                                remove: { viewModel.removeExcludedFolderName(name) }
+                            )
                         }
                     }
-                } label: {
-                    Text("按文件夹名称排除 (\(viewModel.excludedFolderNames.count))")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation { isFolderNamesExpanded.toggle() }
-                        }
                 }
+
+                SettingsFootnote("排除规则只影响搜索结果，不会删除或修改任何文件。")
             }
-            .listStyle(.bordered)
         }
-        .padding(20)
+    }
+
+    private func exclusionCard<Rows: View>(
+        title: String,
+        count: Int,
+        addTitle: String,
+        add: @escaping () -> Void,
+        @ViewBuilder rows: () -> Rows
+    ) -> some View {
+        SettingsCard(
+            title,
+            contentPadding: .settingsCardList,
+            accessory: {
+                Text("\(count)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Color.secondary.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+            }
+        ) {
+            rows()
+            SettingsCardDivider(leadingInset: SettingsMetrics.listRowHorizontal)
+            SettingsCardActionRow(addTitle, action: add)
+        }
+    }
+
+    private func exclusionRow(title: String, icon: String, remove: @escaping () -> Void)
+        -> some View
+    {
+        SettingsListRow(
+            title: title,
+            leading: {
+                Image(systemName: icon)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+            },
+            trailing: { _ in
+                Button(action: remove) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("移除")
+            }
+        )
     }
 }
 
@@ -754,95 +839,75 @@ struct AppExclusionsSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("应用搜索排除")
-                    .font(.headline)
-
-                Spacer()
-
+        VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "应用排除",
+                subtitle: "取消勾选的应用不会出现在搜索结果中"
+            ) {
+                SettingsSidebarIcon(systemName: "app.badge.checkmark", color: .red, size: 24)
+            } trailing: {
                 Text("\(viewModel.excludedApps.count) 个已排除")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
 
-            // 搜索框
-            HStack {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(.secondary)
-                TextField("搜索应用...", text: $searchText)
-                    .textFieldStyle(.plain)
-                if !searchText.isEmpty {
-                    Button(action: { searchText = "" }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
+            HStack(spacing: 8) {
+                SettingsSearchField("搜索应用", text: $searchText)
             }
-            .padding(8)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(nsColor: LaunchXTheme.Color.cardFill))
-            )
+            .padding(.horizontal, SettingsMetrics.panePadding)
+            .padding(.vertical, 10)
 
-            // APP 列表
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(filteredApps) { app in
-                        HStack(spacing: 12) {
-                            Image(nsImage: app.icon)
-                                .resizable()
-                                .frame(width: 24, height: 24)
+            Divider()
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(app.name)
-                                    .font(.system(size: 13))
-                                Text(
-                                    app.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-                                )
-                                .font(.system(size: 10))
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
+            SettingsPaneScroll {
+                SettingsCard("应用", contentPadding: .settingsCardList) {
+                    if filteredApps.isEmpty {
+                        SettingsEmptyState(
+                            systemImage: "magnifyingglass",
+                            title: "没有匹配的应用"
+                        )
+                    } else {
+                        ForEach(Array(filteredApps.enumerated()), id: \.element.id) {
+                            index, app in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
                             }
 
-                            Spacer()
+                            let isExcluded = viewModel.isAppExcluded(app.path)
+                            let isCoreApp = SearchConfig.coreApps.keys.contains(app.path)
 
-                            Toggle(
-                                "",
-                                isOn: Binding(
-                                    get: { !viewModel.isAppExcluded(app.path) },
-                                    set: { _ in viewModel.toggleAppExclusion(app.path) }
-                                )
+                            SettingsListRow(
+                                title: app.name,
+                                subtitle: app.path.replacingOccurrences(
+                                    of: NSHomeDirectory(), with: "~"),
+                                isDimmed: isExcluded,
+                                leading: {
+                                    Image(nsImage: app.icon)
+                                        .resizable()
+                                        .frame(width: 24, height: 24)
+                                },
+                                trailing: { _ in
+                                    Toggle(
+                                        "",
+                                        isOn: Binding(
+                                            get: { !isExcluded },
+                                            set: { _ in viewModel.toggleAppExclusion(app.path) }
+                                        )
+                                    )
+                                    .toggleStyle(.checkbox)
+                                    .labelsHidden()
+                                    .disabled(isCoreApp)
+                                    .help(isCoreApp ? "内置应用不可排除" : "勾选后参与搜索")
+                                }
                             )
-                            .toggleStyle(.checkbox)
-                            .labelsHidden()
-                            .disabled(SearchConfig.coreApps.keys.contains(app.path))
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-
-                        Divider()
-                            .padding(.leading, 48)
                     }
                 }
-            }
-            .scrollIndicators(.hidden)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(nsColor: LaunchXTheme.Color.cardFill))
-            )
 
-            // 提示
-            HStack {
-                Image(systemName: "info.circle")
-                    .foregroundColor(.blue)
-                Text("取消勾选的应用将不会出现在搜索结果中。")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                SettingsFootnote("取消勾选的应用将不会出现在搜索结果中。")
             }
         }
-        .padding(20)
     }
 }
 
@@ -855,5 +920,5 @@ extension Notification.Name {
 
 #Preview {
     SearchSettingsView()
-        .frame(width: 550, height: 400)
+        .frame(width: 700, height: 520)
 }

@@ -10,79 +10,54 @@ struct ProviderListView: View {
     @State private var showError = false
     @State private var errorMessage = ""
 
+    private var targetProviders: [ClaudeProvider] {
+        service.providers.filter { $0.apps.contains(target) }
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            // 工具栏
-            HStack {
-                Text("Provider 管理")
-                    .font(.headline)
-                Text(target.displayName)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.secondary.opacity(0.1))
-                    .cornerRadius(4)
-                Spacer()
-                if target != .claude && target != .codex {
-                    Button(action: {
-                        if let imported = service.importDefaultProvider(for: target) {
-                            editingProvider = imported
+        SettingsCard(
+            "Provider",
+            contentPadding: .settingsCardList,
+            accessory: {
+                HStack(spacing: 8) {
+                    if target != .claude && target != .codex {
+                        Button("从配置导入") {
+                            if let imported = service.importDefaultProvider(for: target) {
+                                editingProvider = imported
+                            }
                         }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "square.and.arrow.down")
-                            Text("从配置导入")
-                        }
-                        .font(.system(size: 12))
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                }
-                Button(action: { showingAddSheet = true }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                        Text("添加")
+
+                    Button("添加") {
+                        showingAddSheet = true
                     }
-                    .font(.system(size: 12))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-
-            Divider()
-
-            let targetProviders = service.providers.filter { $0.apps.contains(target) }
-
+        ) {
             if targetProviders.isEmpty {
-                // 空状态
-                VStack(spacing: 12) {
-                    Spacer()
-                    Image(systemName: "server.rack")
-                        .font(.system(size: 40))
-                        .foregroundColor(.secondary)
-                    Text("暂无 Provider")
-                        .foregroundColor(.secondary)
-                    Text("点击「添加」为 \(target.displayName) 配置 Provider")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SettingsEmptyState(
+                    systemImage: "server.rack",
+                    title: "暂无 Provider",
+                    message: "点击「添加」为 \(target.displayName) 配置 Provider"
+                )
             } else {
-                // Provider 列表
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(targetProviders) { provider in
-                            ProviderRowView(
-                                provider: provider,
-                                isCurrent: provider.currentApps.contains(target),
-                                onActivate: { activateProvider(provider) },
-                                onEdit: { editingProvider = provider },
-                                onDelete: { deleteProvider(provider) }
-                            )
-                        }
+                ForEach(Array(targetProviders.enumerated()), id: \.element.id) {
+                    index, provider in
+                    if index > 0 {
+                        SettingsCardDivider(leadingInset: SettingsMetrics.listRowHorizontal)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+
+                    ProviderRowView(
+                        provider: provider,
+                        isCurrent: provider.currentApps.contains(target),
+                        onActivate: { activateProvider(provider) },
+                        onEdit: { editingProvider = provider },
+                        onDelete: { deleteProvider(provider) }
+                    )
                 }
             }
         }
@@ -137,83 +112,60 @@ struct ProviderRowView: View {
     let onEdit: () -> Void
     let onDelete: () -> Void
 
-    var body: some View {
-        HStack(spacing: 10) {
-            // 图标
-            Image(systemName: provider.category.iconName)
-                .font(.system(size: 16))
-                .foregroundColor(Color(hex: provider.iconColor ?? "#007AFF") ?? .accentColor)
-                .frame(width: 24)
-
-            // 信息
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(provider.name)
-                        .font(.system(size: 13, weight: .medium))
-                    if isCurrent {
-                        Text("激活")
-                            .font(.system(size: 10))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Color.green)
-                            .cornerRadius(4)
-                    }
-                    Text(provider.category.displayName)
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
-                    if provider.allModels.count > 1 {
-                        Text("\(provider.allModels.count) models")
-                            .font(.system(size: 9))
-                            .foregroundColor(.secondary)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.12))
-                            .cornerRadius(3)
-                    }
-                }
-                if let baseUrl = provider.baseUrl {
-                    Text(baseUrl)
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer()
-
-            // 操作按钮 - 直接展示在右侧
-            if !isCurrent {
-                Button(action: onActivate) {
-                    Text("启用")
-                        .font(.system(size: 12))
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-            }
-
-            Button(action: onEdit) {
-                Image(systemName: "pencil")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(.secondary)
-            .help("编辑")
-
-            if !isCurrent {
-                Button(action: onDelete) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 12))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.red.opacity(0.7))
-                .help("删除")
-            }
+    private var subtitle: String {
+        var parts = [provider.category.displayName]
+        if let baseUrl = provider.baseUrl {
+            parts.append(baseUrl)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(isCurrent ? Color.accentColor.opacity(0.08) : Color.clear)
-        .cornerRadius(6)
+        if provider.allModels.count > 1 {
+            parts.append("\(provider.allModels.count) models")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        SettingsListRow(
+            title: provider.name,
+            subtitle: subtitle,
+            isEmphasized: isCurrent,
+            leading: {
+                Image(systemName: provider.category.iconName)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color(hex: provider.iconColor ?? "#007AFF") ?? .accentColor)
+                    .frame(width: 24)
+            },
+            trailing: { _ in
+                HStack(spacing: 8) {
+                    if isCurrent {
+                        Text("当前")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.green)
+                    } else {
+                        Button("启用", action: onActivate)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+                    }
+
+                    Button(action: onEdit) {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12))
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("编辑")
+
+                    if !isCurrent {
+                        Button(action: onDelete) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 12))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.red.opacity(0.7))
+                        .help("删除")
+                    }
+                }
+            }
+        )
     }
 }
 

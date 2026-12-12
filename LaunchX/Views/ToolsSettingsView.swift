@@ -13,174 +13,52 @@ struct ToolsSettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 顶部工具栏（只有搜索框）
-            HStack {
-                // 搜索框
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(.secondary)
-                    TextField("搜索工具...", text: $searchText)
-                        .textFieldStyle(.plain)
+            SettingsPaneHeader(
+                title: "工具管理",
+                subtitle: "拖拽应用或文件夹到窗口即可添加"
+            ) {
+                SettingsSidebarIcon(systemName: "wrench.and.screwdriver", color: .gray, size: 24)
+            } trailing: {
+                Menu {
+                    Button("添加应用或文件夹…") { viewModel.showFilePicker() }
+                    Button("添加网页直达…") { webLinkEditMode = .add }
+                } label: {
+                    Label("添加", systemImage: "plus")
+                        .font(.system(size: 12))
                 }
-                .padding(6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color(nsColor: LaunchXTheme.Color.controlSurface))
-                )
+                .menuStyle(.borderlessButton)
+                .fixedSize()
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+
+            HStack(spacing: 8) {
+                SettingsSearchField("搜索工具", text: $searchText)
+
+                Text("\(viewModel.tools.count) 项")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, SettingsMetrics.panePadding)
+            .padding(.vertical, 10)
 
             Divider()
 
-            // 列表表头
-            HStack(spacing: 12) {
-                Text("名称")
-                    .frame(minWidth: 140, maxWidth: .infinity, alignment: .leading)
-                Text("别名")
-                    .frame(width: 70, alignment: .leading)
-                Text("快捷键")
-                    .frame(width: 130, alignment: .center)
-                Text("进入扩展")
-                    .frame(width: 130, alignment: .center)
-                Text("启用")
-                    .frame(width: 44, alignment: .center)
-                Spacer()
-                    .frame(width: 30)
-            }
-            .font(.caption)
-            .foregroundColor(.secondary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Color(nsColor: LaunchXTheme.Color.cardFill))
-
-            Divider()
-
-            // 列表内容
             if viewModel.tools.isEmpty {
                 emptyStateView
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 0) {
-                        // 自定义应用分类（始终显示）
-                        ToolSectionHeader(
-                            title: "自定义",
-                            count: viewModel.appTools.count,
-                            isExpanded: $viewModel.appExpanded,
-                            onAdd: {
-                                viewModel.showFilePicker()
-                            }
-                        )
-
-                        if viewModel.appExpanded {
-                            if filteredAppTools.isEmpty && searchText.isEmpty {
-                                // 空状态提示
-                                HStack {
-                                    Text("点击右侧 + 添加应用或文件夹")
-                                        .foregroundColor(.secondary)
-                                        .font(.caption)
-                                }
-                                .padding(.vertical, 12)
-                                .padding(.horizontal, 16)
-                            } else {
-                                ForEach(Array(filteredAppTools.enumerated()), id: \.element.id) {
-                                    index, tool in
-                                    ToolItemRow(
-                                        tool: binding(for: tool),
-                                        viewModel: viewModel,
-                                        isEvenRow: index % 2 == 0,
-                                        focusedField: $focusedField,
-                                        onEdit: nil
-                                    )
-                                }
-                            }
-                        }
-
-                        // 网页直达分类
-                        ToolSectionHeader(
-                            title: "网页直达",
-                            count: viewModel.webLinkTools.count,
-                            isExpanded: $viewModel.webLinkExpanded,
-                            onAdd: {
-                                webLinkEditMode = .add
-                            }
-                        )
-
-                        if viewModel.webLinkExpanded {
-                            if filteredWebLinkTools.isEmpty && searchText.isEmpty {
-                                // 空状态提示
-                                HStack {
-                                    Text("点击右侧 + 添加网页直达")
-                                        .foregroundColor(.secondary)
-                                        .font(.caption)
-                                }
-                                .padding(.vertical, 12)
-                                .padding(.horizontal, 16)
-                            } else {
-                                ForEach(Array(filteredWebLinkTools.enumerated()), id: \.element.id)
-                                { index, tool in
-                                    ToolItemRow(
-                                        tool: binding(for: tool),
-                                        viewModel: viewModel,
-                                        isEvenRow: index % 2 == 0,
-                                        focusedField: $focusedField,
-                                        onEdit: {
-                                            webLinkEditMode = .edit(tool)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        // 实用工具分类（无添加按钮）
-                        ToolSectionHeader(
-                            title: "实用工具",
-                            count: viewModel.utilityTools.count,
-                            isExpanded: $viewModel.utilityExpanded,
-                            onAdd: nil
-                        )
-
-                        if viewModel.utilityExpanded && !viewModel.utilityTools.isEmpty {
-                            ForEach(Array(filteredUtilityTools.enumerated()), id: \.element.id) {
-                                index, tool in
-                                ToolItemRow(
-                                    tool: binding(for: tool),
-                                    viewModel: viewModel,
-                                    isEvenRow: index % 2 == 0,
-                                    focusedField: $focusedField,
-                                    onEdit: nil
-                                )
-                            }
-                        }
-
-                        // 系统命令分类（无添加按钮）
-                        ToolSectionHeader(
-                            title: "系统命令",
-                            count: viewModel.systemCommandTools.count,
-                            isExpanded: $viewModel.systemCommandExpanded,
-                            onAdd: nil
-                        )
-
-                        if viewModel.systemCommandExpanded && !viewModel.systemCommandTools.isEmpty
-                        {
-                            ForEach(
-                                Array(filteredSystemCommandTools.enumerated()), id: \.element.id
-                            ) { index, tool in
-                                ToolItemRow(
-                                    tool: binding(for: tool),
-                                    viewModel: viewModel,
-                                    isEvenRow: index % 2 == 0,
-                                    focusedField: $focusedField,
-                                    onEdit: nil
-                                )
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: SettingsMetrics.cardGap) {
+                        columnLegend
+                        appSection
+                        webLinkSection
+                        utilitySection
+                        systemCommandSection
                     }
+                    .padding(SettingsMetrics.panePadding)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.3))
         .contentShape(Rectangle())
         .simultaneousGesture(
             TapGesture().onEnded {
@@ -191,9 +69,13 @@ struct ToolsSettingsView: View {
             viewModel.handleDrop(providers)
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(isDragTargeted ? Color.accentColor : Color.clear, lineWidth: 2)
-                .padding(4)
+            RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous)
+                .strokeBorder(
+                    isDragTargeted ? Color.accentColor : Color.clear,
+                    style: StrokeStyle(lineWidth: 2, dash: [6, 4])
+                )
+                .padding(8)
+                .allowsHitTesting(false)
         )
         .sheet(item: $webLinkEditMode) { mode in
             switch mode {
@@ -223,24 +105,139 @@ struct ToolsSettingsView: View {
         }
     }
 
+    // MARK: - 列表分区
+
+    private var columnLegend: some View {
+        HStack(spacing: ToolRowMetrics.columnSpacing) {
+            Text("名称")
+                .frame(minWidth: 140, maxWidth: .infinity, alignment: .leading)
+            Text("别名")
+                .frame(width: ToolRowMetrics.aliasWidth, alignment: .leading)
+            Text("快捷键")
+                .frame(width: ToolRowMetrics.hotKeyWidth, alignment: .center)
+            Text("进入扩展")
+                .frame(width: ToolRowMetrics.extensionHotKeyWidth, alignment: .center)
+            Text("启用")
+                .frame(width: ToolRowMetrics.toggleWidth, alignment: .center)
+            Color.clear
+                .frame(width: ToolRowMetrics.deleteWidth)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 14)
+    }
+
+    private var appSection: some View {
+        toolSection(
+            title: "自定义",
+            count: viewModel.appTools.count,
+            isExpanded: $viewModel.appExpanded,
+            onAdd: { viewModel.showFilePicker() },
+            tools: filteredAppTools,
+            emptyHint: "点击 + 添加应用或文件夹"
+        )
+    }
+
+    private var webLinkSection: some View {
+        toolSection(
+            title: "网页直达",
+            count: viewModel.webLinkTools.count,
+            isExpanded: $viewModel.webLinkExpanded,
+            onAdd: { webLinkEditMode = .add },
+            tools: filteredWebLinkTools,
+            emptyHint: "点击 + 添加网页直达"
+        )
+    }
+
+    private var utilitySection: some View {
+        toolSection(
+            title: "实用工具",
+            count: viewModel.utilityTools.count,
+            isExpanded: $viewModel.utilityExpanded,
+            onAdd: nil,
+            tools: filteredUtilityTools,
+            emptyHint: "暂无实用工具"
+        )
+    }
+
+    private var systemCommandSection: some View {
+        toolSection(
+            title: "系统命令",
+            count: viewModel.systemCommandTools.count,
+            isExpanded: $viewModel.systemCommandExpanded,
+            onAdd: nil,
+            tools: filteredSystemCommandTools,
+            emptyHint: "暂无系统命令"
+        )
+    }
+
+    private func toolSection(
+        title: String,
+        count: Int,
+        isExpanded: Binding<Bool>,
+        onAdd: (() -> Void)?,
+        tools: [ToolItem],
+        emptyHint: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SettingsCardHeaderRow {
+                ToolSectionCardHeader(title: title, count: count, isExpanded: isExpanded)
+            } accessory: {
+                if let onAdd {
+                    Button(action: onAdd) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("添加")
+                }
+            }
+
+            if isExpanded.wrappedValue {
+                SettingsCardSurface(contentPadding: .settingsCardList) {
+                    if tools.isEmpty {
+                        if let onAdd, searchText.isEmpty {
+                            SettingsCardActionRow(emptyHint, action: onAdd)
+                        } else {
+                            HStack {
+                                Text(searchText.isEmpty ? emptyHint : "没有匹配的工具")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 8)
+                            }
+                            .padding(.horizontal, SettingsMetrics.listRowHorizontal)
+                            .padding(.vertical, SettingsMetrics.listRowVertical)
+                        }
+                    } else {
+                        ForEach(Array(tools.enumerated()), id: \.element.id) { index, tool in
+                            if index > 0 {
+                                SettingsCardDivider(
+                                    leadingInset: SettingsMetrics.listRowHorizontal)
+                            }
+
+                            ToolItemRow(
+                                tool: binding(for: tool),
+                                viewModel: viewModel,
+                                focusedField: $focusedField,
+                                onEdit: tool.type == .webLink
+                                    ? { webLinkEditMode = .edit(tool) } : nil
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - 辅助视图
 
     private var emptyStateView: some View {
-        VStack(spacing: 16) {
-            Spacer()
-
-            Image(systemName: "plus.square.dashed")
-                .font(.system(size: 48))
-                .foregroundColor(.secondary)
-
-            Text("拖拽应用或文件夹到此处")
-                .font(.headline)
-                .foregroundColor(.secondary)
-
-            Text("或点击右上角 + 按钮添加")
-                .font(.caption)
-                .foregroundColor(.secondary)
-
+        SettingsEmptyState(
+            systemImage: "plus.square.dashed",
+            title: "拖拽应用或文件夹到此处",
+            message: "或点击右上角「添加」按钮"
+        ) {
             HStack(spacing: 12) {
                 Button("添加应用") {
                     viewModel.showFilePicker()
@@ -252,8 +249,6 @@ struct ToolsSettingsView: View {
                 }
                 .buttonStyle(.bordered)
             }
-
-            Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -299,54 +294,49 @@ struct ToolsSettingsView: View {
     }
 }
 
-// MARK: - 分类标题组件
+// MARK: - 分区卡片标题 / 列宽
 
-struct ToolSectionHeader: View {
+/// 工具列表的列宽定义，图例与行共用，避免对齐漂移。
+enum ToolRowMetrics {
+    static let aliasWidth: CGFloat = 70
+    static let hotKeyWidth: CGFloat = 130
+    static let extensionHotKeyWidth: CGFloat = 130
+    static let toggleWidth: CGFloat = 44
+    static let deleteWidth: CGFloat = 30
+    static let columnSpacing: CGFloat = 12
+}
+
+struct ToolSectionCardHeader: View {
     let title: String
     let count: Int
     @Binding var isExpanded: Bool
-    var onAdd: (() -> Void)?  // 可选的添加按钮回调
 
     var body: some View {
-        HStack {
-            Button(action: {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    isExpanded.toggle()
-                }
-            }) {
-                HStack {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .frame(width: 12)
-
-                    Text(title)
-                        .font(.headline)
-                        .foregroundColor(.primary)
-
-                    Text("(\(count))")
-                        .foregroundColor(.secondary)
-                        .font(.caption)
-                }
-                .contentShape(Rectangle())
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isExpanded.toggle()
             }
-            .buttonStyle(.plain)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 12)
 
-            Spacer()
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
 
-            // 添加按钮（仅当 onAdd 不为 nil 时显示）
-            if let onAdd = onAdd {
-                Button(action: onAdd) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("添加")
+                Text("\(count)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Color.secondary.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
             }
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.3))
+        .buttonStyle(.plain)
     }
 }

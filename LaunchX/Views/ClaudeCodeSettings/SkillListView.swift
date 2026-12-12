@@ -17,70 +17,64 @@ struct SkillListView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // 工具栏
-            HStack {
-                // Tab 切换
-                Picker("", selection: $selectedTab) {
-                    ForEach(SkillTab.allCases) { tab in
-                        Text(tab.title).tag(tab)
-                    }
+        VStack(spacing: SettingsMetrics.cardGap) {
+            Picker("", selection: $selectedTab) {
+                ForEach(SkillTab.allCases) { tab in
+                    Text(tab.title).tag(tab)
                 }
-                .pickerStyle(.segmented)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
 
-                Spacer()
-
-                if selectedTab == .discover {
-                    Button(action: { Task { await service.discoverSkills(for: target) } }) {
-                        HStack(spacing: 4) {
-                            if service.isLoading {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "arrow.clockwise")
+            SettingsCard(
+                "Skills",
+                contentPadding: .settingsCardList,
+                accessory: {
+                    HStack(spacing: 8) {
+                        if selectedTab == .discover {
+                            Button {
+                                Task { await service.discoverSkills(for: target) }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if service.isLoading {
+                                        ProgressView()
+                                            .controlSize(.mini)
+                                    } else {
+                                        Image(systemName: "arrow.clockwise")
+                                    }
+                                    Text("刷新")
+                                }
                             }
-                            Text("刷新")
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(service.isLoading)
                         }
-                        .font(.system(size: 12))
+
+                        if selectedTab == .installed {
+                            Button("从 \(target.displayName) 导入") {
+                                let unmanaged = service.scanUnmanagedSkills(for: target)
+                                for skill in unmanaged {
+                                    try? service.importSkill(skill, for: target)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+
+                        Button {
+                            showingRepoSettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 12))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Skill 仓库")
                     }
-                    .disabled(service.isLoading)
                 }
-
-                if selectedTab == .installed {
-                    Button(action: {
-                        let unmanaged = service.scanUnmanagedSkills(for: target)
-                        for skill in unmanaged {
-                            try? service.importSkill(skill, for: target)
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "square.and.arrow.down")
-                            Text("从 \(target.displayName) 导入")
-                        }
-                        .font(.system(size: 12))
-                    }
-                }
-
-                Button(action: { showingRepoSettings = true }) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 12))
-                }
+            ) {
+                content
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-
-            Divider()
-
-            // 内容
-            Group {
-                switch selectedTab {
-                case .installed:
-                    installedListView
-                case .discover:
-                    discoverListView
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .sheet(isPresented: $showingRepoSettings) {
             SkillRepoSettingsView(isPresented: $showingRepoSettings, target: target)
@@ -90,78 +84,56 @@ struct SkillListView: View {
         }
     }
 
-    // MARK: - 已安装列表
+    // MARK: - 内容
 
-    private var installedListView: some View {
-        Group {
+    @ViewBuilder
+    private var content: some View {
+        switch selectedTab {
+        case .installed:
             if targetSkills.isEmpty {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Image(systemName: "wand.and.stars")
-                        .font(.system(size: 40))
-                        .foregroundColor(.secondary)
-                    Text("暂无已安装的 Skill")
-                        .foregroundColor(.secondary)
-                    Text("切换到「发现」标签浏览和安装 Skills")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SettingsEmptyState(
+                    systemImage: "wand.and.stars",
+                    title: "暂无已安装的 Skill",
+                    message: "切换到「发现」标签浏览和安装 Skills"
+                )
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(targetSkills) { skill in
-                            SkillRowView(
-                                skill: skill,
-                                onToggle: {
-                                    try? service.toggleEnabled(skill)
-                                },
-                                onUninstall: {
-                                    try? service.uninstallSkill(skill)
-                                }
-                            )
-                        }
+                ForEach(Array(targetSkills.enumerated()), id: \.element.id) { index, skill in
+                    if index > 0 {
+                        SettingsCardDivider(leadingInset: SettingsMetrics.listRowHorizontal)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+
+                    SkillRowView(
+                        skill: skill,
+                        onToggle: { try? service.toggleEnabled(skill) },
+                        onUninstall: { try? service.uninstallSkill(skill) }
+                    )
                 }
             }
-        }
-    }
 
-    // MARK: - 发现列表
-
-    private var discoverListView: some View {
-        Group {
+        case .discover:
             if service.discoveredSkills.isEmpty && !service.isLoading {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 40))
-                        .foregroundColor(.secondary)
-                    Text(applicableRepos.isEmpty ? "请先在齿轮中添加适用于 \(target.displayName) 的 Skill 仓库" : "点击「刷新」发现可用 Skills")
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SettingsEmptyState(
+                    systemImage: "magnifyingglass",
+                    title: applicableRepos.isEmpty
+                        ? "请先在齿轮中添加适用于 \(target.displayName) 的 Skill 仓库"
+                        : "点击「刷新」发现可用 Skills"
+                )
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(service.discoveredSkills) { discovered in
-                            DiscoveredSkillRow(
-                                skill: discovered,
-                                onInstall: {
-                                    Task {
-                                        try? await service.installSkill(discovered, for: target)
-                                        await service.discoverSkills(for: target)
-                                    }
-                                }
-                            )
-                        }
+                ForEach(Array(service.discoveredSkills.enumerated()), id: \.element.id) {
+                    index, discovered in
+                    if index > 0 {
+                        SettingsCardDivider(leadingInset: SettingsMetrics.listRowHorizontal)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+
+                    DiscoveredSkillRow(
+                        skill: discovered,
+                        onInstall: {
+                            Task {
+                                try? await service.installSkill(discovered, for: target)
+                                await service.discoverSkills(for: target)
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -188,47 +160,52 @@ struct SkillRowView: View {
     let onToggle: () -> Void
     let onUninstall: () -> Void
 
-    var body: some View {
-        HStack(spacing: 10) {
-            Toggle("", isOn: Binding(
-                get: { skill.isEnabled },
-                set: { _ in onToggle() }
-            ))
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .labelsHidden()
+    private var subtitle: String {
+        var parts: [String] = []
+        if skill.repoFullName.contains("/") {
+            parts.append(skill.repoFullName)
+        }
+        if !skill.directory.isEmpty {
+            parts.append(skill.directory)
+        }
+        return parts.isEmpty ? "本地 Skill" : parts.joined(separator: " · ")
+    }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(skill.name)
-                    .font(.system(size: 13, weight: .medium))
+    var body: some View {
+        SettingsListRow(
+            title: skill.name,
+            subtitle: subtitle,
+            isDimmed: !skill.isEnabled,
+            leading: {
+                Image(systemName: "wand.and.stars")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+            },
+            trailing: { isHovered in
                 HStack(spacing: 8) {
-                    if !skill.repoFullName.contains("/") {
-                        // 只有 repoFullName 是 "/" 时才不显示
-                    } else {
-                        Text(skill.repoFullName)
-                            .font(.system(size: 11))
-                            .foregroundColor(.secondary)
+                    if isHovered {
+                        Button(role: .destructive, action: onUninstall) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.red)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("卸载")
                     }
-                    Text(skill.directory)
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { skill.isEnabled },
+                            set: { _ in onToggle() }
+                        )
+                    )
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
                 }
             }
-
-            Spacer()
-
-            Button(role: .destructive, action: onUninstall) {
-                Image(systemName: "trash")
-                    .font(.system(size: 12))
-                    .foregroundColor(.red)
-            }
-            .buttonStyle(.plain)
-            .frame(width: 24)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(skill.isEnabled ? Color.accentColor.opacity(0.05) : Color.clear)
-        .cornerRadius(6)
+        )
     }
 }
 
@@ -239,41 +216,32 @@ struct DiscoveredSkillRow: View {
     let onInstall: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "doc.text")
-                .font(.system(size: 14))
-                .foregroundColor(.secondary)
-                .frame(width: 20)
+        SettingsListRow(
+            title: skill.name,
+            subtitle: skill.description,
+            leading: {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+            },
+            trailing: { _ in
+                HStack(spacing: 8) {
+                    Text("\(skill.repoOwner)/\(skill.repoName)")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(skill.name)
-                    .font(.system(size: 13, weight: .medium))
-                Text(skill.description)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
-            }
-
-            Spacer()
-
-            Text(skill.repoOwner + "/" + skill.repoName)
-                .font(.system(size: 10))
-                .foregroundColor(.secondary)
-
-            if skill.isInstalled {
-                Text("已安装")
-                    .font(.system(size: 11))
-                    .foregroundColor(.green)
-            } else {
-                Button("安装") {
-                    onInstall()
+                    if skill.isInstalled {
+                        Text("已安装")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.green)
+                    } else {
+                        Button("安装", action: onInstall)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
             }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .cornerRadius(6)
+        )
     }
 }

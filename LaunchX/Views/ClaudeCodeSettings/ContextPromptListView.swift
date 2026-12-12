@@ -11,10 +11,6 @@ struct ContextPromptListView: View {
     @State private var showError = false
     @State private var errorMessage = ""
 
-    private var title: String {
-        app == .claude ? "上下文管理" : "上下文管理"
-    }
-
     private var filteredPrompts: [ContextPrompt] {
         service.prompts
             .filter { $0.apps.contains(app) }
@@ -26,63 +22,47 @@ struct ContextPromptListView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // 工具栏
-            HStack {
-                Text(title)
-                    .font(.headline)
-                Spacer()
-                Button(action: { showingPresets = true }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "square.grid.2x2")
-                        Text("从预设")
+        SettingsCard(
+            "上下文",
+            contentPadding: .settingsCardList,
+            accessory: {
+                HStack(spacing: 8) {
+                    Button("从预设") {
+                        showingPresets = true
                     }
-                    .font(.system(size: 12))
-                }
-                Button(action: { showingForm = true }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                        Text("添加")
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button("添加") {
+                        showingForm = true
                     }
-                    .font(.system(size: 12))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-
-            Divider()
-
+        ) {
             if filteredPrompts.isEmpty {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Image(systemName: "text.bubble")
-                        .font(.system(size: 40))
-                        .foregroundColor(.secondary)
-                    Text("暂无上下文预设")
-                        .foregroundColor(.secondary)
-                    Text("点击「从预设」快速添加，或「添加」手动创建")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SettingsEmptyState(
+                    systemImage: "text.bubble",
+                    title: "暂无上下文预设",
+                    message: "点击「从预设」快速添加，或「添加」手动创建"
+                )
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(filteredPrompts) { prompt in
-                            ContextPromptRowView(
-                                prompt: prompt,
-                                isActive: isActive(prompt),
-                                canDelete: prompt.currentApps.isEmpty,
-                                onActivate: { activate(prompt) },
-                                onEdit: { editingPrompt = prompt },
-                                onDuplicate: { duplicate(prompt) },
-                                onDelete: { delete(prompt) }
-                            )
-                        }
+                ForEach(Array(filteredPrompts.enumerated()), id: \.element.id) {
+                    index, prompt in
+                    if index > 0 {
+                        SettingsCardDivider(leadingInset: SettingsMetrics.listRowHorizontal)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+
+                    ContextPromptRowView(
+                        prompt: prompt,
+                        isActive: isActive(prompt),
+                        canDelete: prompt.currentApps.isEmpty,
+                        onActivate: { activate(prompt) },
+                        onEdit: { editingPrompt = prompt },
+                        onDuplicate: { duplicate(prompt) },
+                        onDelete: { delete(prompt) }
+                    )
                 }
             }
         }
@@ -152,102 +132,76 @@ struct ContextPromptRowView: View {
     let onDuplicate: () -> Void
     let onDelete: () -> Void
 
-    var body: some View {
-        HStack(spacing: 10) {
-            // 图标
-            Image(systemName: prompt.icon ?? prompt.category.iconName)
-                .font(.system(size: 16))
-                .foregroundColor(Color(hex: prompt.iconColor ?? "#007AFF") ?? .accentColor)
-                .frame(width: 24)
-
-            // 信息
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(prompt.name)
-                        .font(.system(size: 13, weight: .medium))
-                    if isActive {
-                        Text("激活")
-                            .font(.system(size: 10))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Color.green)
-                            .cornerRadius(4)
-                    }
-                    // 适用应用标记
-                    ForEach(Array(prompt.apps), id: \.self) { target in
-                        Image(systemName: target.iconName)
-                            .font(.system(size: 9))
-                            .foregroundColor(.secondary)
-                    }
-                    Text(prompt.category.displayName)
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
-                }
-                if !prompt.content.isEmpty {
-                    Text(prompt.content.split(separator: "\n").first.map(String.init) ?? "")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer()
-
-            // 操作按钮：固定槽位，缺省按钮用占位补齐，保证各行左对齐不抖动
-            HStack(spacing: 10) {
-                Group {
-                    if isActive {
-                        Color.clear
-                    } else {
-                        Button(action: onActivate) {
-                            Text("启用")
-                                .font(.system(size: 12))
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                    }
-                }
-                .frame(width: 52)
-
-                Button(action: onEdit) {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 12))
-                        .frame(width: 14, height: 14)
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.secondary)
-                .help("编辑")
-
-                Button(action: onDuplicate) {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 12))
-                        .frame(width: 14, height: 14)
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(.secondary)
-                .help("复制")
-
-                Group {
-                    if canDelete {
-                        Button(action: onDelete) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12))
-                                .frame(width: 14, height: 14)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundColor(.red.opacity(0.7))
-                        .help("删除")
-                    } else {
-                        Color.clear
-                    }
-                }
-                .frame(width: 14, height: 14)
-            }
+    private var subtitle: String {
+        if let firstLine = prompt.content.split(separator: "\n").first.map(String.init),
+            !firstLine.isEmpty
+        {
+            return firstLine
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(isActive ? Color.accentColor.opacity(0.08) : Color.clear)
-        .cornerRadius(6)
+        return prompt.category.displayName
+    }
+
+    var body: some View {
+        SettingsListRow(
+            title: prompt.name,
+            subtitle: subtitle,
+            isEmphasized: isActive,
+            leading: {
+                Image(systemName: prompt.icon ?? prompt.category.iconName)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color(hex: prompt.iconColor ?? "#007AFF") ?? .accentColor)
+                    .frame(width: 24)
+            },
+            trailing: { _ in
+                HStack(spacing: 10) {
+                    Group {
+                        if isActive {
+                            Text("当前")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.green)
+                        } else {
+                            Button("启用", action: onActivate)
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                        }
+                    }
+                    .frame(width: 52, alignment: .trailing)
+
+                    Button(action: onEdit) {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12))
+                            .frame(width: 14, height: 14)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("编辑")
+
+                    Button(action: onDuplicate) {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 12))
+                            .frame(width: 14, height: 14)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("复制")
+
+                    Group {
+                        if canDelete {
+                            Button(action: onDelete) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 12))
+                                    .frame(width: 14, height: 14)
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.red.opacity(0.7))
+                            .help("删除")
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                }
+            }
+        )
     }
 }

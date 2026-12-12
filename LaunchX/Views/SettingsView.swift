@@ -35,7 +35,7 @@ struct SettingsView: View {
                     Label("性能", systemImage: "chart.xyaxis.line")
                 }
         }
-        .frame(width: 700, height: 520)
+        .frame(width: 780, height: 560)
         .padding()
         .onAppear {
             PanelManager.shared.hidePanel()

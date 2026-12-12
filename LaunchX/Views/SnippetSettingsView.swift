@@ -19,17 +19,13 @@ struct SnippetSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // 标题行
-            HStack(spacing: SettingsHeaderStyle.iconTitleSpacing) {
-                Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    .font(.system(size: SettingsHeaderStyle.iconSize))
-                    .foregroundColor(.orange)
-                    .frame(width: SettingsHeaderStyle.iconFrameSize, height: SettingsHeaderStyle.iconFrameSize)
-                Text("Snippet")
-                    .font(SettingsHeaderStyle.titleFont)
-                    .fontWeight(SettingsHeaderStyle.titleFontWeight)
-                Spacer()
+        VStack(spacing: 0) {
+            SettingsPaneHeader(
+                title: "Snippet",
+                subtitle: "输入关键词自动替换为预设文本"
+            ) {
+                ExtensionHeaderIcon(type: .snippet)
+            } trailing: {
                 Toggle("", isOn: $settings.isEnabled)
                     .toggleStyle(.switch)
                     .onChange(of: settings.isEnabled) { _, newValue in
@@ -41,113 +37,81 @@ struct SnippetSettingsView: View {
                         }
                     }
             }
-            .padding(.horizontal, SettingsHeaderStyle.horizontalPadding)
-            .padding(.top, SettingsHeaderStyle.topPadding)
-            .padding(.bottom, SettingsHeaderStyle.bottomPadding)
 
-            Divider()
+            HStack(spacing: 8) {
+                SettingsSearchField("搜索 Snippet", text: $searchText)
 
-            // 工具栏
-            HStack(spacing: 12) {
-                // 搜索框
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(.secondary)
-                    TextField("搜索 Snippet...", text: $searchText)
-                        .textFieldStyle(.plain)
-                }
-                .padding(8)
-                .background(Color(nsColor: .controlBackgroundColor))
-                .cornerRadius(8)
-
-                Spacer()
-
-                // 添加按钮
-                Button(action: { showAddSheet = true }) {
+                Button {
+                    showAddSheet = true
+                } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("添加 Snippet")
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.horizontal, SettingsMetrics.panePadding)
+            .padding(.vertical, 10)
 
-            // Snippet 列表
+            Divider()
+
             if snippetService.snippets.isEmpty {
-                VStack(spacing: 16) {
-                    Spacer()
-                    Image(systemName: "doc.text")
-                        .font(.system(size: 48))
-                        .foregroundColor(.secondary.opacity(0.5))
-                    Text("暂无 Snippet")
-                        .font(.headline)
-                        .foregroundColor(.secondary)
-                    Text("点击 + 添加新的文本片段")
-                        .font(.caption)
-                        .foregroundColor(.secondary.opacity(0.8))
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
+                SettingsEmptyState(
+                    systemImage: "chevron.left.forwardslash.chevron.right",
+                    title: "暂无 Snippet",
+                    message: "点击右上角 + 添加新的文本片段"
+                )
+                .frame(maxHeight: .infinity)
             } else {
-                List {
-                    ForEach(filteredSnippets) { snippet in
-                        SnippetRowView(
-                            snippet: snippet,
-                            onEdit: {
-                                selectedSnippet = snippet
-                            },
-                            onDelete: {
-                                snippetToDelete = snippet
-                                showDeleteAlert = true
-                            },
-                            onToggle: {
-                                snippetService.toggleEnabled(snippet)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(filteredSnippets.enumerated()), id: \.element.id) {
+                            index, snippet in
+                            if index > 0 {
+                                SettingsCardDivider(leadingInset: 14)
                             }
-                        )
+
+                            SnippetRowView(
+                                snippet: snippet,
+                                onEdit: { selectedSnippet = snippet },
+                                onDelete: {
+                                    snippetToDelete = snippet
+                                    showDeleteAlert = true
+                                },
+                                onToggle: { snippetService.toggleEnabled(snippet) }
+                            )
+                        }
                     }
+                    .padding(.vertical, 4)
                 }
-                .listStyle(.inset)
+                .background(
+                    RoundedRectangle(
+                        cornerRadius: SettingsMetrics.cardRadius, style: .continuous
+                    )
+                    .fill(Color(nsColor: LaunchXTheme.Color.cardFill))
+                )
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: SettingsMetrics.cardRadius, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: SettingsMetrics.cardRadius, style: .continuous
+                    )
+                    .strokeBorder(Color(nsColor: LaunchXTheme.Color.cardStroke), lineWidth: 1)
+                )
+                .padding(.horizontal, SettingsMetrics.panePadding)
+                .padding(.vertical, 12)
+                .frame(maxHeight: .infinity)
             }
 
             Divider()
 
-            // 底部说明
-            VStack(alignment: .leading, spacing: 8) {
-                Text("使用说明")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundColor(.secondary)
-
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("动态变量")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        Text("{date} {time} {datetime}")
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundColor(.primary.opacity(0.8))
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("其他变量")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        Text("{year} {month} {day} {weekday}")
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundColor(.primary.opacity(0.8))
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("UUID")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        Text("{uuid} {uuid_short}")
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundColor(.primary.opacity(0.8))
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
+            SettingsFootnote(
+                "支持动态变量：{date} {time} {datetime} {year} {month} {day} {weekday} {uuid} {uuid_short}"
+            )
+            .padding(.horizontal, SettingsMetrics.panePadding)
             .padding(.vertical, 12)
         }
         .sheet(isPresented: $showAddSheet) {
@@ -271,13 +235,13 @@ struct SnippetRowView: View {
                 }
             }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isHovered ? Color(nsColor: .controlBackgroundColor) : Color.clear)
-        )
+        .padding(.horizontal, SettingsMetrics.listRowHorizontal)
+        .padding(.vertical, SettingsMetrics.listRowVertical)
         .contentShape(Rectangle())
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(isHovered ? Color(nsColor: LaunchXTheme.Color.rowHover) : Color.clear)
+        )
         .onHover { hovering in
             isHovered = hovering
         }
