@@ -164,7 +164,8 @@ LaunchX/
 
 ## Community
 
-If you have any suggestions, questions, or run into trouble, feel free to open an issue or reach me on WeChat: EricYuan228
+If you have any suggestions, questions, or run into trouble, feel free to open an issue or join tg group:
+https://t.me/+P_X5FU8OJJ1kZTNl
 
 ## Contributing
 
