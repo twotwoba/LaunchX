@@ -2,6 +2,14 @@ import CoreServices
 import Foundation
 
 extension FileManager {
+    /// 路径是否包含隐藏路径段（任意一段以 "." 开头）。
+    /// 与全量扫描的 `.skipsHiddenFiles` 语义一致，避免隐藏目录中的内容通过 FSEvents 进入索引。
+    public func isHiddenPath(_ path: String) -> Bool {
+        return (path as NSString).pathComponents.contains {
+            $0.hasPrefix(".") && $0 != "." && $0 != ".."
+        }
+    }
+
     /// 获取应用包的本地化中文名称（支持"企业微信"、"微信"等）
     /// 如果找不到中文名称，或者本地化名称仅为 ASCII（如 WeCom），则返回 nil，以便调用方回退到文件系统显示名
     public func getChineseAppName(at appPath: String) -> String? {

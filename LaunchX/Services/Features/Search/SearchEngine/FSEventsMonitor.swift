@@ -137,10 +137,8 @@ final class FSEventsMonitor {
                 continue  // Skip other events
             }
 
-            // Skip hidden files and system directories
-            let fileName = (path as NSString).lastPathComponent
-            if fileName.hasPrefix(".") { continue }
-            if path.contains("/.Trash/") { continue }
+            // Skip hidden paths (any hidden component, e.g. app updater's .App.app.previous) and system directories
+            if FileManager.default.isHiddenPath(path) { continue }
             if path.contains("/Library/Caches/") { continue }
 
             pendingEvents[path] = eventType

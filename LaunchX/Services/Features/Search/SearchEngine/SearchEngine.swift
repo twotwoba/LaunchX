@@ -459,7 +459,9 @@ final class SearchEngine: ObservableObject {
         // （如 XXX.app/Contents/Info.plist、XXX.app/Contents/Resources/...），这些不是用户希望搜索的
         // 独立条目。此处与全量扫描 FileIndexer.scan 的 .skipsPackageDescendants 行为保持一致：
         // 保留 bundle 本身（如 XXX.app），跳过其内部文件。
-        let validEvents = events.filter { !isInsidePackage(path: $0.path) }
+        let validEvents = events.filter {
+            !isInsidePackage(path: $0.path) && !FileManager.default.isHiddenPath($0.path)
+        }
         guard !validEvents.isEmpty else { return }
 
         // 汇总为「待删除 / 待新增」两个集合（modified = 删 + 加）
@@ -800,7 +802,7 @@ final class SearchEngine: ObservableObject {
         var stalePaths: [String] = []
 
         for (index, path) in allPaths.enumerated() {
-            if !fileManager.fileExists(atPath: path) {
+            if !fileManager.fileExists(atPath: path) || fileManager.isHiddenPath(path) {
                 stalePaths.append(path)
             }
             // 分块节流，避免一次性打满磁盘 I/O

@@ -277,6 +277,8 @@ final class FileIndexer {
     /// （此前 SearchEngine 侧用 deletingPathExtension 剥掉扩展名、app 不取本地化名，
     /// 实时新增项与全量扫描项的名称 / 搜索行为不一致）。
     static func makeRecord(for url: URL) -> FileRecord? {
+        if FileManager.default.isHiddenPath(url.path) { return nil }
+
         let resourceValues = try? url.resourceValues(forKeys: [
             .isDirectoryKey,
             .contentModificationDateKey,

@@ -89,6 +89,24 @@ final class FileIndexerTests: XCTestCase {
         XCTAssertNil(FileIndexer.makeRecord(for: url))
     }
 
+    func testMakeRecordRejectsHiddenPathComponents() throws {
+        // 更新器会在应用旁保留隐藏目录（如 .MyGo Music.app.previous），
+        // 其内部 .app 不应进入索引，与全量扫描 skipsHiddenFiles 保持一致
+        let hiddenApp = try writeFakeApp(".MyGo Music.app.previous/MyGo Music.app")
+        XCTAssertNil(FileIndexer.makeRecord(for: hiddenApp))
+
+        let hiddenFile = try writeFile(".cache/notes.txt")
+        XCTAssertNil(FileIndexer.makeRecord(for: hiddenFile))
+    }
+
+    func testIsHiddenPath() {
+        let fm = FileManager.default
+        XCTAssertTrue(fm.isHiddenPath("/Applications/.MyGo Music.app.previous/MyGo Music.app"))
+        XCTAssertTrue(fm.isHiddenPath("/tmp/.cache/notes.txt"))
+        XCTAssertFalse(fm.isHiddenPath("/Applications/MyGo Music.app"))
+        XCTAssertFalse(fm.isHiddenPath("/Users/eric/dev/LaunchX"))
+    }
+
     // MARK: - collectSubtreeRecords
 
     func testCollectSubtreeRecordsRespectsExclusions() throws {
