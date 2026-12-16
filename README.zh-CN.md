@@ -164,7 +164,7 @@ LaunchX/
 
 ## 交流
 
-如果您在使用过程中有任何建议、疑问或困难，可以提 issue 或者加我wx：EricYuan228
+如果您在使用过程中有任何建议、疑问或困难，可以提 issue 或者加 tg 群组：https://t.me/+P_X5FU8OJJ1kZTNl
 
 ## 贡献
 
