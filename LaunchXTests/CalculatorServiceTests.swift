@@ -223,4 +223,22 @@ final class CalculatorServiceTests: XCTestCase {
         XCTAssertFalse(CalculatorService.looksLikeExpression("c++教程"))
         XCTAssertFalse(CalculatorService.looksLikeExpression("你好+1"))
     }
+
+    // MARK: - usesAngleUnit 门控
+
+    func testUsesAngleUnitDetection() {
+        XCTAssertTrue(CalculatorService.usesAngleUnit("sin(30)"))
+        XCTAssertTrue(CalculatorService.usesAngleUnit("2*cos(π/3)"))
+        XCTAssertTrue(CalculatorService.usesAngleUnit("ASIN(0.5)"))
+        XCTAssertTrue(CalculatorService.usesAngleUnit("atan(1)*4"))
+        // 对数/根号无角度语义,不显示开关
+        XCTAssertFalse(CalculatorService.usesAngleUnit("300*12"))
+        XCTAssertFalse(CalculatorService.usesAngleUnit("ln(2)+log(8)"))
+        XCTAssertFalse(CalculatorService.usesAngleUnit("√16"))
+    }
+
+    func testDefaultAngleUnitIsDegrees() {
+        // 默认角度制:sin(30) = 0.5 的日常直觉;老用户已存的设置不受影响
+        XCTAssertEqual(CalculatorSettings.default.angleUnit, .degrees)
+    }
 }

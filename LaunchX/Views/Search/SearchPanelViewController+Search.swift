@@ -542,8 +542,20 @@ extension SearchPanelViewController {
     }
 
     func updateShortcutHint() {
-        // 内联预览(汇率换算/计算器)激活时,右下角提示回车复制结果(样式与 ⌘K 提示一致)
-        if currencyConversion != nil || calculatorResult != nil {
+        // 计算器面板模式:结果就绪提示 ⌘⏎ 复制,未就绪隐藏
+        // (结果列表已被面板替换,不漏出隐藏列表项的 ⌘K 提示)
+        if isCalculatorModeActive {
+            if calculatorResult != nil {
+                shortcutHintView.setHint(key: "⌘⏎", text: "Copy")
+                shortcutHintView.isHidden = false
+            } else {
+                shortcutHintView.isHidden = true
+            }
+            return
+        }
+
+        // 内联预览(汇率换算)激活时,右下角提示回车复制结果(样式与 ⌘K 提示一致)
+        if currencyConversion != nil {
             shortcutHintView.setHint(key: "⏎", text: "复制")
             shortcutHintView.isHidden = false
             return

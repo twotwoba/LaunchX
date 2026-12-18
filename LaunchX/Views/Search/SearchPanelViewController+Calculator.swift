@@ -15,8 +15,8 @@ extension SearchPanelViewController {
         calculatorPanelView.onInsertToken = { [weak self] text in
             self?.insertCalculatorToken(text)
         }
-        calculatorPanelView.onToggleAngleUnit = { [weak self] in
-            self?.toggleCalculatorAngleUnit()
+        calculatorPanelView.onAngleUnitSelected = { [weak self] mode in
+            self?.selectCalculatorAngleUnit(mode)
         }
         calculatorPanelView.onResultClick = { [weak self] in
             // 点击结果大字行:复制 + 记录历史,面板保持打开(ans 可继续引用)
@@ -54,10 +54,24 @@ extension SearchPanelViewController {
     /// 计算器预览:表达式命中时切换到面板(结果大字行 + token + 历史),
     /// 未完成/非法表达式保持占位防闪烁;不像表达式时退面板恢复搜索列表
     func updateCalculatorPreview(_ query: String) {
+        // ⏎ 带入态:回填的纯数字过不了表达式门控,命中时保持面板并照常显示结果(⌘⏎ 可复制)
+        if let carried = carriedCalculatorResult,
+            query.trimmingCharacters(in: .whitespacesAndNewlines) == carried.text
+        {
+            calculatorResult = carried.text
+            calculatorResultValue = carried.value
+            enterCalculatorPanelMode()
+            calculatorPanelView.setResult(
+                displayText: CalculatorService.formatResult(carried.value, grouped: true))
+            updateShortcutHint()
+            return
+        }
         guard CalculatorService.looksLikeExpression(query) else {
             exitCalculatorPanelMode()
             return
         }
+        // Rad/Deg 双段开关仅三角函数表达式需要
+        calculatorPanelView.setAngleUnitVisible(CalculatorService.usesAngleUnit(query))
         let angleMode = CalculatorSettings.load().angleUnit
         if let result = CalculatorService.shared.evaluate(
             query, angleMode: angleMode, ans: lastCalculatorAnswer)
@@ -74,6 +88,7 @@ extension SearchPanelViewController {
             enterCalculatorPanelMode()
             calculatorPanelView.setResult(displayText: nil)
         }
+        updateShortcutHint()
     }
 
     /// 进入面板模式(幂等):显示面板、隐藏 ghost、刷新历史、首次进入联动可见性
@@ -99,11 +114,11 @@ extension SearchPanelViewController {
 
     // MARK: 交互动作
 
-    /// Rad/Deg 切换:保存设置并即时重渲染当前表达式
-    private func toggleCalculatorAngleUnit() {
+    /// Rad/Deg 双段点选:保存设置并即时重渲染当前表达式(点当前段无副作用)
+    private func selectCalculatorAngleUnit(_ mode: CalculatorAngleMode) {
         let current = CalculatorSettings.load()
-        let next = CalculatorSettings(
-            angleUnit: current.angleUnit == .radians ? .degrees : .radians)
+        guard current.angleUnit != mode else { return }
+        let next = CalculatorSettings(angleUnit: mode)
         next.save()
         calculatorPanelView.setAngleUnit(next.angleUnit)
         updateInlinePreview(searchField.stringValue)
@@ -119,18 +134,37 @@ extension SearchPanelViewController {
         }
     }
 
-    /// 消费当前结果:复制 + 记录历史 + 更新 ans(回车 / 点击结果大字行)
-    func consumeCalculatorResult() {
-        guard let result = calculatorResult else { return }
-        copyToPasteboard(result)
+    /// 提交当前结果:写历史 + 更新 ans + 刷新历史列表(是否复制由调用方决定)
+    /// - Returns: 结果文本(nil = 无可提交结果)
+    @discardableResult
+    private func commitCalculatorResult() -> String? {
+        guard let result = calculatorResult else { return nil }
         let expression = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !expression.isEmpty {
+        // 带回后的纯结果再消费时不重复入库(避免出现 "3600 = 3600" 的记录)
+        if !expression.isEmpty && expression != result {
             CalculatorHistoryService.shared.record(expression: expression, result: result)
         }
         if let value = calculatorResultValue {
             lastCalculatorAnswer = value  // ans 取最近一次消费的数值(不随清理清零)
         }
         calculatorPanelView.setHistory(CalculatorHistoryService.shared.currentEntries)
+        return result
+    }
+
+    /// 消费当前结果:复制 + 提交(⌘⏎ / 点击结果大字行)
+    func consumeCalculatorResult() {
+        guard let result = commitCalculatorResult() else { return }
+        copyToPasteboard(result)
+    }
+
+    /// ⏎ 带回续算:提交后把结果回填输入框,面板保持展开(ans 已更新,可继续引用)
+    func carryCalculatorResult() {
+        guard let value = calculatorResultValue, let result = commitCalculatorResult() else {
+            return
+        }
+        historyRecallIndex = nil
+        carriedCalculatorResult = (text: result, value: value)
+        applyRecalledText(result)
     }
 
     /// 回填表达式(历史行点击 / ↑↓ 回溯):stringValue 赋值不触发 delegate,手动同步搜索与预览

@@ -77,6 +77,12 @@ final class CalculatorService {
         return !words.isEmpty
     }
 
+    /// 是否用到角度单位(sin/cos/tan 及其反函数):决定 Rad/Deg 双段开关的显隐
+    static func usesAngleUnit(_ query: String) -> Bool {
+        let trigWords: Set<String> = ["sin", "cos", "tan", "asin", "acos", "atan"]
+        return wordTokens(in: query.lowercased()).contains { trigWords.contains($0) }
+    }
+
     // MARK: - 转写:用户输入 → 安全 JS 表达式
 
     /// 把输入表达式转写为仅含受限函数集合的 JS 表达式;非法/不完整/无求值信号返回 nil

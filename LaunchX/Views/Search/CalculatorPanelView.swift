@@ -80,15 +80,49 @@ final class CalculatorTokenButton: NSButton {
 final class CalculatorTokenFlowView: NSView {
     /// 点击 token 回调(带回插入文本)
     var onTokenClicked: ((String) -> Void)?
-    /// 点击 Rad/Deg 切换按钮回调
-    var onAngleUnitClicked: (() -> Void)?
+    /// 点选角度单位回调(带回目标模式)
+    var onAngleUnitSelected: ((CalculatorAngleMode) -> Void)?
 
     private var tokenButtons: [CalculatorTokenButton] = []
-    private var angleUnitButton: CalculatorTokenButton?
+    /// Rad/Deg 双段开关(仅三角函数表达式显示)
+    private(set) var angleUnitButtons: [CalculatorAngleMode: CalculatorTokenButton] = [:]
+    /// 角度开关显隐(默认隐藏,不参与流式布局)
+    private(set) var isAngleGroupHidden = true
 
     /// token 水平/行间距
     private static let hSpacing: CGFloat = 8
     private static let vSpacing: CGFloat = 8
+    /// 双段开关组内间距
+    private static let angleSegmentSpacing: CGFloat = 4
+
+    /// 流式子项:普通 token 单粒;角度开关把 Rad/Deg 两粒胶囊并成一组,换行时不被拆开
+    private struct FlowItem {
+        let buttons: [CalculatorTokenButton]
+        let spacing: CGFloat
+
+        /// 组宽度(含组内间距)与组内最大高度
+        var size: NSSize {
+            let sizes = buttons.map { $0.intrinsicContentSize }
+            let width = sizes.reduce(0) { $0 + $1.width }
+                + CGFloat(max(0, buttons.count - 1)) * spacing
+            return NSSize(width: width, height: sizes.map(\.height).max() ?? 0)
+        }
+    }
+
+    /// 当前参与布局的子项(角度开关隐藏时排除)
+    private var activeItems: [FlowItem] {
+        var items = tokenButtons.map { FlowItem(buttons: [$0], spacing: 0) }
+        if !isAngleGroupHidden {
+            let group = [
+                angleUnitButtons[.radians],
+                angleUnitButtons[.degrees],
+            ].compactMap { $0 }
+            if !group.isEmpty {
+                items.append(FlowItem(buttons: group, spacing: Self.angleSegmentSpacing))
+            }
+        }
+        return items
+    }
 
     /// 批量设置 token(标签 + 插入文本)
     func setTokens(_ tokens: [(label: String, insert: String)]) {
@@ -104,19 +138,32 @@ final class CalculatorTokenFlowView: NSView {
         invalidateIntrinsicContentSize()
     }
 
-    /// 行尾 Rad/Deg 切换按钮(独立于 token 流,强调样式)
-    func setAngleUnitButton(title: String) {
-        if let existing = angleUnitButton {
-            existing.title = title
-            existing.refreshVisualState()
-            return
+    /// Rad/Deg 双段开关:首次调用创建两粒胶囊,之后仅切换强调态(当前模式高亮)
+    func setAngleUnit(_ mode: CalculatorAngleMode) {
+        if angleUnitButtons.isEmpty {
+            for unit in [CalculatorAngleMode.radians, .degrees] {
+                let button = CalculatorTokenButton(
+                    title: unit == .radians ? "Rad" : "Deg", insertText: "")
+                button.toolTip = unit == .radians ? "Angle unit: Radians" : "Angle unit: Degrees"
+                button.target = self
+                button.action = #selector(angleUnitClicked(_:))
+                addSubview(button)
+                angleUnitButtons[unit] = button
+            }
+            needsLayout = true
+            invalidateIntrinsicContentSize()
         }
-        let button = CalculatorTokenButton(title: title, insertText: "")
-        button.isEmphasized = true
-        button.target = self
-        button.action = #selector(angleUnitClicked(_:))
-        addSubview(button)
-        angleUnitButton = button
+        angleUnitButtons[.radians]?.isEmphasized = (mode == .radians)
+        angleUnitButtons[.degrees]?.isEmphasized = (mode == .degrees)
+    }
+
+    /// 显隐角度开关(隐藏时不参与流式布局)
+    func setAngleGroupHidden(_ hidden: Bool) {
+        guard isAngleGroupHidden != hidden else { return }
+        isAngleGroupHidden = hidden
+        angleUnitButtons.values.forEach { $0.isHidden = hidden }
+        needsLayout = true
+        invalidateIntrinsicContentSize()
     }
 
     override var intrinsicContentSize: NSSize {
@@ -131,65 +178,57 @@ final class CalculatorTokenFlowView: NSView {
 
     override func layout() {
         super.layout()
-        let totalHeight = layoutButtons(width: bounds.width)
+        let totalHeight = placeItems(width: bounds.width)
         if abs(bounds.height - totalHeight) > 0.5 {
             invalidateIntrinsicContentSize()
         }
     }
 
-    /// 换行布局:返回总高度,并把每个按钮放到正确位置(y 翻转为 AppKit 左下原点)
-    @discardableResult
-    private func layoutButtons(width available: CGFloat) -> CGFloat {
-        var buttons = tokenButtons
-        if let angleUnitButton = angleUnitButton { buttons.append(angleUnitButton) }
-
+    /// 换行测量:按可用宽度给子项定位,返回总高度与各子项位置(不落子视图帧)
+    private func measureItems(width available: CGFloat)
+        -> (totalHeight: CGFloat, placements: [(item: FlowItem, x: CGFloat, rowTop: CGFloat)])
+    {
+        let items = activeItems
         var xOffset: CGFloat = 0
         var rowTop: CGFloat = 0
         var rowHeight: CGFloat = 0
-        var placements: [(x: CGFloat, rowOffset: CGFloat, size: NSSize)] = []
+        var placements: [(item: FlowItem, x: CGFloat, rowTop: CGFloat)] = []
 
-        for button in buttons {
-            let size = button.intrinsicContentSize
+        for item in items {
+            let size = item.size
             if xOffset > 0, xOffset + size.width > available + 0.5 {
                 xOffset = 0
                 rowTop += rowHeight + Self.vSpacing
                 rowHeight = 0
             }
-            placements.append((xOffset, rowTop, size))
+            placements.append((item, xOffset, rowTop))
             xOffset += size.width + Self.hSpacing
             rowHeight = max(rowHeight, size.height)
         }
+        return (rowTop + rowHeight, placements)
+    }
 
-        let totalHeight = rowTop + rowHeight
-        for (button, placement) in zip(buttons, placements) {
-            button.frame = NSRect(
-                x: placement.x,
-                y: totalHeight - placement.rowOffset - placement.size.height,
-                width: placement.size.width,
-                height: placement.size.height)
+    /// 落帧:把测量结果写到子视图(y 翻转为 AppKit 左下原点)
+    @discardableResult
+    private func placeItems(width available: CGFloat) -> CGFloat {
+        let (totalHeight, placements) = measureItems(width: available)
+        for placement in placements {
+            // 组内从左到右排布;各粒等高,按行底边对齐
+            var segmentX = placement.x
+            let rowBottomY = totalHeight - placement.rowTop - placement.item.size.height
+            for button in placement.item.buttons {
+                let size = button.intrinsicContentSize
+                button.frame = NSRect(
+                    x: segmentX, y: rowBottomY, width: size.width, height: size.height)
+                segmentX += size.width + placement.item.spacing
+            }
         }
         return totalHeight
     }
 
     /// 不落子视图帧的纯高度计算(intrinsicContentSize 用)
     private func wrappedHeight(forWidth available: CGFloat) -> CGFloat {
-        var buttons = tokenButtons
-        if let angleUnitButton = angleUnitButton { buttons.append(angleUnitButton) }
-
-        var xOffset: CGFloat = 0
-        var rowTop: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        for button in buttons {
-            let size = button.intrinsicContentSize
-            if xOffset > 0, xOffset + size.width > available + 0.5 {
-                xOffset = 0
-                rowTop += rowHeight + Self.vSpacing
-                rowHeight = 0
-            }
-            xOffset += size.width + Self.hSpacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return rowTop + rowHeight
+        measureItems(width: available).totalHeight
     }
 
     @objc private func tokenClicked(_ sender: CalculatorTokenButton) {
@@ -197,22 +236,25 @@ final class CalculatorTokenFlowView: NSView {
     }
 
     @objc private func angleUnitClicked(_ sender: CalculatorTokenButton) {
-        onAngleUnitClicked?()
+        guard let unit = angleUnitButtons.first(where: { $0.value === sender })?.key else {
+            return
+        }
+        onAngleUnitSelected?(unit)
     }
 }
 
 // MARK: - 计算历史行
 
-/// 历史条目行:左侧表达式(点击回填)、右侧结果(点击复制);hover 高亮由 TrackingArea 驱动
+/// 历史条目行:单行富文本「表达式 = 结果」左对齐展示;
+/// 点表达式段回填输入框、点结果段复制,命中分区由 hitZone 纯函数判定
 final class CalculatorHistoryRowView: NSView {
     /// 点击表达式回调(回填输入框)
     var onExpressionClicked: ((String) -> Void)?
     /// 点击结果回调(复制)
     var onResultClicked: ((String) -> Void)?
 
-    private let expressionLabel = NSTextField(labelWithString: "")
-    private let equalsLabel = NSTextField(labelWithString: "=")
-    private let resultLabel = NSTextField(labelWithString: "")
+    /// 单行富文本(表达式 labelColor + 分隔 tertiary + 结果 secondary medium)
+    let lineLabel = NSTextField(labelWithString: "")
 
     /// 条目表达式(回填用)
     private(set) var expression: String = ""
@@ -220,6 +262,25 @@ final class CalculatorHistoryRowView: NSView {
     private(set) var result: String = ""
 
     private static let rowHeight: CGFloat = 28
+    /// 行左右内边距(标签铺满行宽,文本左对齐)
+    static let horizontalPadding: CGFloat = 8
+    private static let contentFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+    private static let resultFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+    /// 表达式与结果的分隔文本(排版与命中判定共用同一常量)
+    private static let separatorText = "  =  "
+
+    /// 点击命中分区
+    enum HitZone {
+        case expression
+        case result
+    }
+
+    /// 点击分区判定入参:三段文本的理论宽度(未截断)
+    struct ZoneWidths {
+        let expression: CGFloat
+        let separator: CGFloat
+        let result: CGFloat
+    }
 
     init(entry: CalculatorHistoryEntry) {
         super.init(frame: .zero)
@@ -230,35 +291,68 @@ final class CalculatorHistoryRowView: NSView {
         layer?.cornerRadius = 6
         layer?.cornerCurve = .continuous
 
-        expressionLabel.stringValue = entry.expression
-        expressionLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        expressionLabel.textColor = .labelColor
-        expressionLabel.lineBreakMode = .byTruncatingTail
-        expressionLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        expressionLabel.refusesFirstResponder = true
+        lineLabel.attributedStringValue = Self.makeLineText(
+            expression: entry.expression, result: entry.result)
+        lineLabel.font = Self.contentFont
+        // 表达式过长时中间省略:开头与结果两头都保得住
+        lineLabel.lineBreakMode = .byTruncatingMiddle
+        lineLabel.refusesFirstResponder = true
 
-        equalsLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        equalsLabel.textColor = .tertiaryLabelColor
-        equalsLabel.refusesFirstResponder = true
+        addSubview(lineLabel)
+        // 点击语义提示
+        toolTip = "Click the expression to edit it, or the result to copy"
 
-        resultLabel.stringValue = entry.result
-        resultLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        resultLabel.textColor = .secondaryLabelColor
-        resultLabel.lineBreakMode = .byTruncatingHead
-        resultLabel.setContentHuggingPriority(.required, for: .horizontal)
-        resultLabel.refusesFirstResponder = true
-
-        addSubview(expressionLabel)
-        addSubview(equalsLabel)
-        addSubview(resultLabel)
-
-        // 分区点击(命中分区见 mouseDown):表达式回填,结果复制
+        // 分区点击(命中分区见 hitZone):表达式回填,结果复制
         let click = NSClickGestureRecognizer(target: self, action: #selector(rowClicked))
         addGestureRecognizer(click)
     }
 
     required init?(coder: NSCoder) {
         fatalError("CalculatorHistoryRowView 仅支持代码初始化")
+    }
+
+    /// 「表达式 = 结果」富文本(配色沿用旧三标签方案)
+    private static func makeLineText(expression: String, result: String) -> NSAttributedString {
+        let text = NSMutableAttributedString(
+            string: expression,
+            attributes: [.font: contentFont, .foregroundColor: NSColor.labelColor])
+        text.append(NSAttributedString(
+            string: separatorText,
+            attributes: [.font: contentFont, .foregroundColor: NSColor.tertiaryLabelColor]))
+        text.append(NSAttributedString(
+            string: result,
+            attributes: [.font: resultFont, .foregroundColor: NSColor.secondaryLabelColor]))
+        return text
+    }
+
+    /// 三段文本宽度(NSTextField 未截断时的排版宽度,hitZone 判定基准)
+    static func zoneWidths(expression: String, result: String) -> ZoneWidths {
+        func width(_ string: String, font: NSFont) -> CGFloat {
+            NSAttributedString(string: string, attributes: [.font: font]).size().width
+        }
+        return ZoneWidths(
+            expression: width(expression, font: contentFont),
+            separator: width(separatorText, font: contentFont),
+            result: width(result, font: resultFont))
+    }
+
+    /// 点击分区判定(纯函数,便于单测):
+    /// 未截断时以「 = 」中点分界,结果段命中复制,结果右侧空白归表达式(空白点击按回填处理,避免误复制);
+    /// 中间省略时结果贴行尾,按行尾宽度反推命中区
+    static func hitZone(x: CGFloat, widths: ZoneWidths, rowWidth: CGFloat) -> HitZone {
+        let contentWidth = max(0, rowWidth - horizontalPadding * 2)
+        let midX = x - horizontalPadding
+        let expressionWidth = max(0, widths.expression)
+        let separatorWidth = max(0, widths.separator)
+        let resultWidth = max(0, widths.result)
+
+        if expressionWidth + separatorWidth + resultWidth <= contentWidth {
+            let boundary = expressionWidth + separatorWidth / 2
+            let resultEnd = expressionWidth + separatorWidth + resultWidth
+            return (midX >= boundary && midX < resultEnd) ? .result : .expression
+        }
+        // 截断态:结果贴行尾
+        return midX >= contentWidth - resultWidth ? .result : .expression
     }
 
     override var intrinsicContentSize: NSSize {
@@ -268,32 +362,20 @@ final class CalculatorHistoryRowView: NSView {
     override func layout() {
         super.layout()
         let bounds = self.bounds
-        let equalsSize = equalsLabel.intrinsicContentSize
-        let resultSize = resultLabel.intrinsicContentSize
-        let spacing: CGFloat = 8
-
-        // 右侧:结果
-        let resultX = bounds.maxX - resultSize.width
-        resultLabel.frame = NSRect(
-            x: resultX, y: (bounds.height - resultSize.height) / 2,
-            width: resultSize.width, height: resultSize.height)
-        // 中间:=
-        let equalsX = resultX - spacing - equalsSize.width
-        equalsLabel.frame = NSRect(
-            x: equalsX, y: (bounds.height - equalsSize.height) / 2,
-            width: equalsSize.width, height: equalsSize.height)
-        // 左侧:表达式(占满剩余空间)
-        let expressionX = bounds.minX + 8
-        let expressionWidth = max(0, equalsX - spacing - expressionX)
-        expressionLabel.frame = NSRect(
-            x: expressionX, y: (bounds.height - expressionLabel.intrinsicContentSize.height) / 2,
-            width: expressionWidth, height: expressionLabel.intrinsicContentSize.height)
+        // 标签铺满行宽:文本左对齐,宽度不随文字理论宽度收紧
+        // (旧实现按 intrinsicContentSize 收紧 + 头部截断,亚像素差即误吞结果开头数字)
+        lineLabel.frame = NSRect(
+            x: Self.horizontalPadding,
+            y: (bounds.height - lineLabel.intrinsicContentSize.height) / 2,
+            width: max(0, bounds.width - Self.horizontalPadding * 2),
+            height: lineLabel.intrinsicContentSize.height)
     }
 
-    /// 点击命中分区:结果/等号区域 → 复制,其余 → 回填表达式
+    /// 点击命中分区:结果段 → 复制,其余 → 回填表达式
     @objc private func rowClicked(_ sender: NSClickGestureRecognizer) {
-        let location = sender.location(in: self)
-        if resultLabel.frame.contains(location) || equalsLabel.frame.contains(location) {
+        let x = sender.location(in: self).x
+        let widths = Self.zoneWidths(expression: expression, result: result)
+        if Self.hitZone(x: x, widths: widths, rowWidth: bounds.width) == .result {
             onResultClicked?(result)
         } else {
             onExpressionClicked?(expression)
@@ -311,7 +393,7 @@ final class CalculatorHistoryRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        layer?.backgroundColor = NSColor.secondaryLabelColor.withAlphaComponent(0.08).cgColor
+        layer?.backgroundColor = LaunchXTheme.Color.rowHover.cgColor
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -326,7 +408,7 @@ final class CalculatorHistoryRowView: NSView {
 final class CalculatorPanelView: NSView {
     // MARK: 回调
     var onInsertToken: ((String) -> Void)?
-    var onToggleAngleUnit: (() -> Void)?
+    var onAngleUnitSelected: ((CalculatorAngleMode) -> Void)?
     var onResultClick: (() -> Void)?
     var onHistoryExpressionClick: ((String) -> Void)?
     var onHistoryResultClick: ((String) -> Void)?
@@ -380,9 +462,14 @@ final class CalculatorPanelView: NSView {
         }
     }
 
-    /// 更新 Rad/Deg 切换按钮文案
+    /// 更新 Rad/Deg 双段开关强调态(当前模式高亮)
     func setAngleUnit(_ mode: CalculatorAngleMode) {
-        tokenFlowView.setAngleUnitButton(title: mode == .radians ? "Rad" : "Deg")
+        tokenFlowView.setAngleUnit(mode)
+    }
+
+    /// 显隐 Rad/Deg 双段开关(仅表达式含三角函数时显示)
+    func setAngleUnitVisible(_ visible: Bool) {
+        tokenFlowView.setAngleGroupHidden(!visible)
     }
 
     /// 重建历史列表(仅消费时更新,低频重建可接受)
@@ -412,6 +499,7 @@ final class CalculatorPanelView: NSView {
         setResult(displayText: nil)
         resultLabel.refusesFirstResponder = true
         resultLabel.lineBreakMode = .byTruncatingTail
+        resultLabel.toolTip = "Click to copy"
         addSubview(resultLabel)
         let resultClick = NSClickGestureRecognizer(
             target: self, action: #selector(resultClicked))
@@ -422,8 +510,8 @@ final class CalculatorPanelView: NSView {
         tokenFlowView.onTokenClicked = { [weak self] text in
             self?.onInsertToken?(text)
         }
-        tokenFlowView.onAngleUnitClicked = { [weak self] in
-            self?.onToggleAngleUnit?()
+        tokenFlowView.onAngleUnitSelected = { [weak self] mode in
+            self?.onAngleUnitSelected?(mode)
         }
         addSubview(tokenFlowView)
 

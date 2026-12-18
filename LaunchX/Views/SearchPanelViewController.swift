@@ -173,6 +173,8 @@ class SearchPanelViewController: NSViewController {
     var calculatorResultValue: Double? = nil
     /// 上一次消费的结果数值(ans 变量;不随清理清零,跨计算保留)
     var lastCalculatorAnswer: Double? = nil
+    /// ⏎ 带入态:结果已回填输入框待续算(纯数字过不了表达式门控,据此保持面板显示)
+    var carriedCalculatorResult: (text: String, value: Double)? = nil
     /// ↑/↓ 历史回溯:当前回溯下标(nil=未回溯)与回溯前原文
     var historyRecallIndex: Int? = nil
     var preRecallText: String = ""
@@ -190,6 +192,7 @@ class SearchPanelViewController: NSViewController {
     func clearCalculatorResult() {
         calculatorResult = nil
         calculatorResultValue = nil
+        carriedCalculatorResult = nil
         calculatorResultLabel.isHidden = true
         calculatorResultLabel.stringValue = ""
         calculatorResultLabel.attributedStringValue = NSAttributedString(string: "")

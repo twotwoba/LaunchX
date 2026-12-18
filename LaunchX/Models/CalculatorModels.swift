@@ -18,7 +18,8 @@ struct CalculatorResult {
 struct CalculatorSettings: Codable {
     var angleUnit: CalculatorAngleMode
 
-    static let `default` = CalculatorSettings(angleUnit: .radians)
+    /// 默认角度制:日常输入直觉(sin(30) = 0.5);手动切换过的用户按已存设置
+    static let `default` = CalculatorSettings(angleUnit: .degrees)
 
     private static let storageKey = "launchx.calculatorSettings"
     private static var cached: CalculatorSettings?

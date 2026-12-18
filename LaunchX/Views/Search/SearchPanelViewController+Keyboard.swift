@@ -54,6 +54,10 @@ extension SearchPanelViewController {
             return event
         case 48:  // Tab - 进入 IDE 项目模式、文件夹打开模式、网页直达 Query 模式或书签模式
             if isComposing { return event }
+            // 计算器面板模式:结果列表已被面板替换,Tab 不对隐藏列表项生效
+            if isCalculatorModeActive {
+                return nil
+            }
             if !isInIDEProjectMode && !isInFolderOpenMode && !isInWebLinkQueryMode
                 && !isInBookmarkMode && !isIn2FAMode && activeAITarget == nil
             {
@@ -189,12 +193,14 @@ extension SearchPanelViewController {
         case 36:  // Return
             if isComposing { return event }  // 让输入法确认输入
 
-            // 如果计算器有结果，回车复制结果并记录历史(ans 更新)
+            // 计算器有结果:⏎ 把结果带回输入框续算(面板保持),⌘⏎ 复制并收起(ans 均更新)
             if calculatorResult != nil {
-                consumeCalculatorResult()
-
-                // 复制后退出
-                PanelManager.shared.hidePanel()
+                if event.modifierFlags.contains(.command) {
+                    consumeCalculatorResult()
+                    PanelManager.shared.hidePanel()
+                } else {
+                    carryCalculatorResult()
+                }
                 return nil
             }
 
@@ -215,6 +221,11 @@ extension SearchPanelViewController {
                 return nil
             }
 
+            // 计算器面板模式:结果列表已被面板替换,未出结果时不误触隐藏的列表项
+            if isCalculatorModeActive {
+                return nil
+            }
+
             openSelected()
             return nil
         default:
@@ -226,14 +237,10 @@ extension SearchPanelViewController {
                 performSearch(conversion.fillValue)
                 return nil
             }
-            // 检查是否输入了 '=' 号且计算器有结果
+            // 输入 '=' 且计算器有结果:与 ⏎ 同义,带回结果续算(提交历史 + ans)
             if event.characters == "=" && calculatorResult != nil {
-                if let result = calculatorResult {
-                    searchField.stringValue = result
-                    clearCalculatorResult()
-                    performSearch(result)
-                    return nil
-                }
+                carryCalculatorResult()
+                return nil
             }
             // Ctrl+N / Ctrl+P / Ctrl+F / Ctrl+B
             if event.modifierFlags.contains(.control) {
