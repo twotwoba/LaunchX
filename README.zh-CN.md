@@ -13,7 +13,9 @@
 ## 截图
 
 <p align="center">
-  <img src="./screenshots/main-panel-v2.png" alt="LaunchX 主面板" width="720">
+  <a href="./screenshots/launchx-promo.mp4">
+    <img src="./screenshots/launchx-promo-poster.jpg" alt="LaunchX 宣传片" width="720">
+  </a>
 </p>
 
 ## 功能特性

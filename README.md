@@ -13,7 +13,9 @@ A modern, elegant, and intelligent macOS launcher. High-performance app and file
 ## Screenshot
 
 <p align="center">
-  <img src="./screenshots/main-panel-v2.png" alt="LaunchX main panel" width="720">
+  <a href="./screenshots/launchx-promo.mp4">
+    <img src="./screenshots/launchx-promo-poster.jpg" alt="LaunchX promo" width="720">
+  </a>
 </p>
 
 ## Features
