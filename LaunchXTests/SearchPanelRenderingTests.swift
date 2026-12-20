@@ -55,6 +55,26 @@ final class SearchPanelRenderingTests: XCTestCase {
         }
     }
 
+    func testSettingsEntryIsSelectedAndKeepsSystemResults() async {
+        let panel = LayoutController()
+        _ = panel.view
+        let system = SearchResult(
+            name: "系统设置", path: "/System/Applications/System Settings.app",
+            icon: NSImage(), isDirectory: false)
+        for query in ["设置", "应用设置", " LaunchX 设置 ", "Settings", "shezhi"] {
+            panel.searchField.stringValue = query
+            panel.finalizeSearch(query: query, searchResults: [system])
+            XCTAssertEqual(panel.results.first, SearchPanelViewController.settingsEntry)
+            XCTAssertEqual(panel.selectedIndex, 0)
+            XCTAssertTrue(panel.results.contains(system))
+        }
+        for query in ["系统设置", "网络设置", "System Settings"] {
+            panel.searchField.stringValue = query
+            panel.finalizeSearch(query: query, searchResults: [system])
+            XCTAssertFalse(panel.results.contains(SearchPanelViewController.settingsEntry))
+        }
+    }
+
     func testGlassUsesPanelRadiusAndSystemTint() async throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("需要 macOS 26") }
         let panel = LayoutController()
