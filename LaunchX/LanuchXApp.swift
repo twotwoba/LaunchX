@@ -423,7 +423,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // 设置 AI CLI 快捷键回调（Claude / Codex / OpenCode / Grok / Hermes / Pi）
+        // 设置 AI CLI 快捷键回调（Claude / Codex / OpenCode / Grok / Pi）
         HotKeyService.shared.onAIHotKeyPressed = { target in
             let settings = AITargetSwitcherSettings.load(for: target)
             guard settings.isEnabled else { return }

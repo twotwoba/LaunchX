@@ -329,7 +329,7 @@ final class ClaudeDataStore {
         CLITargetPaths.contextFile(for: .codex)!
     }
 
-    /// 按应用返回对应的全局上下文文件路径；Hermes 无全局上下文文件
+    /// 按应用返回对应的全局上下文文件路径
     func contextFilePath(for app: AppTarget) -> URL? {
         CLITargetPaths.contextFile(for: app)
     }

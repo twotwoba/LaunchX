@@ -39,7 +39,7 @@ struct SkillRepo: Identifiable, Codable, Equatable {
         name = try container.decode(String.self, forKey: .name)
         branch = try container.decode(String.self, forKey: .branch)
         isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
-        apps = (try? container.decode(Set<AppTarget>.self, forKey: .apps)) ?? [.claude]
+        apps = AppTarget.decodeSet(from: container, forKey: .apps, default: [.claude])
     }
 
     /// Claude Code 默认仓库

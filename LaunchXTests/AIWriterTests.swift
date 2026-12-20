@@ -8,7 +8,7 @@ final class AIWriterTests: XCTestCase {
 
     private let envKeys = [
         "CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME",
-        "GROK_HOME", "HERMES_HOME", "PI_CODING_AGENT_DIR",
+        "GROK_HOME", "PI_CODING_AGENT_DIR",
     ]
 
     override func setUpWithError() throws {
@@ -23,7 +23,6 @@ final class AIWriterTests: XCTestCase {
         setenv("CODEX_HOME", tempRoot.appendingPathComponent("codex").path, 1)
         setenv("XDG_CONFIG_HOME", tempRoot.appendingPathComponent("xdg").path, 1)
         setenv("GROK_HOME", tempRoot.appendingPathComponent("grok").path, 1)
-        setenv("HERMES_HOME", tempRoot.appendingPathComponent("hermes").path, 1)
         setenv("PI_CODING_AGENT_DIR", tempRoot.appendingPathComponent("pi").path, 1)
     }
 
@@ -94,63 +93,6 @@ final class AIWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("api_backend = \"messages\""))
         XCTAssertTrue(text.contains("\"x-api-key\" = \"sk-test\""))
         XCTAssertFalse(text.contains("api_key = \"sk-test\""))
-    }
-
-    // MARK: - Hermes
-
-    func testHermesProviderWriterPreservesComments() throws {
-        let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .hermes))
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let original = """
-        # top comment
-        model:
-          provider: "auto"
-          default: "anthropic/claude-opus-4.6"
-          # keep this comment
-        runtime:
-          nofile_soft_limit: 4096
-        # tail comment
-        """
-        try original.write(to: url, atomically: true, encoding: .utf8)
-
-        let p = provider(wire: .anthropicMessages, apps: [.hermes])
-        try HermesProviderWriter().apply(p)
-
-        let text = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(text.contains("# top comment"))
-        XCTAssertTrue(text.contains("# keep this comment"))
-        XCTAssertTrue(text.contains("# tail comment"))
-        XCTAssertTrue(text.contains("providers:"))
-        XCTAssertTrue(text.contains("  \(p.providerID):"))
-        XCTAssertTrue(text.contains("api: \"https://api.acme.example/v1\""))
-        XCTAssertTrue(text.contains("transport: \"anthropic_messages\""))
-        XCTAssertTrue(text.contains("key_env: \"LAUNCHX_HERMES_"))
-        XCTAssertTrue(text.contains("provider: \"custom:\(p.providerID)\""))
-        XCTAssertTrue(text.contains("default: \"qwen3-coder\""))
-
-        let env = try String(contentsOf: CLITargetPaths.hermesEnvFile(), encoding: .utf8)
-        XCTAssertTrue(env.contains("LAUNCHX_HERMES_"))
-        XCTAssertTrue(env.contains("=sk-test"))
-    }
-
-    func testHermesWriteDoesNotTouchUnrelatedBlocks() throws {
-        let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .hermes))
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let original = """
-        model:
-          provider: "openrouter"
-          default: "x"
-        terminal:
-          backend: "local"
-          cwd: "."
-        """
-        try original.write(to: url, atomically: true, encoding: .utf8)
-
-        try HermesProviderWriter().apply(provider(apps: [.hermes]))
-        let text = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(text.contains("terminal:\n  backend: \"local\"\n  cwd: \".\""))
     }
 
     // MARK: - Pi
@@ -293,32 +235,6 @@ final class AIWriterTests: XCTestCase {
                        ["qwen3-coder", "gpt-5", "claude-opus-4-6"])
     }
 
-    func testHermesWritesNamedProviderWithMultipleModels() throws {
-        let p = provider(wire: .responses, apps: [.hermes], extraModels: ["gpt-5"])
-        try HermesProviderWriter().apply(p)
-
-        let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .hermes))
-        let text = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(text.contains("  \(p.providerID):"))
-        XCTAssertTrue(text.contains("transport: \"codex_responses\""))
-        XCTAssertTrue(text.contains("default_model: \"qwen3-coder\""))
-        XCTAssertTrue(text.contains("\"qwen3-coder\":"))
-        XCTAssertTrue(text.contains("\"gpt-5\":"))
-
-        let editor = YamlBlockEditor(text: text)
-        XCTAssertEqual(
-            editor.nestedSubKeys(block: "providers", entry: p.providerID, subBlock: "models"),
-            ["qwen3-coder", "gpt-5"]
-        )
-
-        let imported = try XCTUnwrap(HermesProviderWriter().importedProvider())
-        XCTAssertEqual(imported.baseUrl, p.baseUrl)
-        XCTAssertEqual(imported.model, "qwen3-coder")
-        XCTAssertEqual(imported.wireAPI, .responses)
-        XCTAssertEqual(imported.extraModels, ["gpt-5"])
-        XCTAssertEqual(imported.apiKey, "sk-test")
-    }
-
     func testGrokMCPWriterPreservesUnmanagedServers() throws {
         let url = try XCTUnwrap(CLITargetPaths.mcpFile(for: .grok))
         try FileManager.default.createDirectory(
@@ -368,53 +284,4 @@ final class AIWriterTests: XCTestCase {
         XCTAssertEqual(entry["url"] as? String, "https://mcp.example.com/mcp")
     }
 
-    func testHermesMCPWriterRoundTrip() throws {
-        let server = McpServer(
-            name: "filesystem",
-            serverConfig: [
-                "command": AnyCodable("npx"),
-                "args": AnyCodable(["-y", "@modelcontextprotocol/server-filesystem"]),
-                "env": AnyCodable(["KEY": "value"]),
-            ],
-            apps: [.hermes]
-        )
-        try HermesMCPWriter().sync(servers: [server], managedNames: [], preserveUnmanaged: true)
-
-        let url = try XCTUnwrap(CLITargetPaths.mcpFile(for: .hermes))
-        let text = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(text.contains("mcp_servers:"))
-        XCTAssertTrue(text.contains("  filesystem:"))
-        XCTAssertTrue(text.contains("command: \"npx\""))
-
-        let imported = HermesMCPWriter().importServers()
-        let first = try XCTUnwrap(imported.first)
-        XCTAssertEqual(first.name, "filesystem")
-        XCTAssertEqual(first.commandText, "npx")
-        XCTAssertEqual(first.argsList, ["-y", "@modelcontextprotocol/server-filesystem"])
-        XCTAssertEqual(first.envVars["KEY"], "value")
-    }
-
-    func testHermesRealConfigEditorPreservesTemplateIfPresent() throws {
-        let real = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".hermes/config.yaml")
-        guard FileManager.default.fileExists(atPath: real.path),
-              let original = try? String(contentsOf: real, encoding: .utf8) else {
-            throw XCTSkip("未安装 Hermes 或缺少 config.yaml")
-        }
-
-        var editor = YamlBlockEditor(text: original)
-        editor.setTopLevelMappingKeys(block: "model", values: [
-            ("provider", YamlValue.scalar("custom")),
-            ("default", YamlValue.scalar("test-model")),
-            ("base_url", YamlValue.scalar("https://example.com/v1")),
-            ("api_mode", YamlValue.scalar("chat_completions")),
-        ])
-        let updated = editor.serialize()
-
-        XCTAssertTrue(updated.contains("# Hermes Agent CLI Configuration"))
-        XCTAssertTrue(updated.contains("provider: \"custom\""))
-        XCTAssertTrue(updated.contains("default: \"test-model\""))
-        XCTAssertTrue(updated.contains("terminal:"))
-        XCTAssertLessThan(abs(updated.count - original.count), 2_000)
-    }
 }

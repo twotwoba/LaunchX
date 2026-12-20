@@ -11,7 +11,7 @@ enum PanelMode: Equatable {
     case utility(identifier: String)     // 实用工具
     case bookmark                        // 书签搜索
     case twoFactorAuth                   // 2FA 验证码
-    case aiTarget(AppTarget)             // AI CLI Switcher（Claude / Codex / OpenCode / Grok / Hermes / Pi）
+    case aiTarget(AppTarget)             // AI CLI Switcher（Claude / Codex / OpenCode / Grok / Pi）
 
     /// 是否不是普通搜索模式
     var isExtensionMode: Bool {

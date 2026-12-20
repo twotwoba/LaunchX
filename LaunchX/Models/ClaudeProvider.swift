@@ -136,10 +136,10 @@ struct ClaudeProvider: Identifiable, Codable, Equatable {
         iconColor = try container.decodeIfPresent(String.self, forKey: .iconColor)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         sortIndex = try container.decode(Int.self, forKey: .sortIndex)
-        apps = (try? container.decode(Set<AppTarget>.self, forKey: .apps)) ?? [.claude]
+        apps = AppTarget.decodeSet(from: container, forKey: .apps, default: [.claude])
 
         let legacyCurrent = try container.decodeIfPresent(Bool.self, forKey: .isCurrent) ?? false
-        let decodedCurrentApps = try container.decodeIfPresent(Set<AppTarget>.self, forKey: .currentApps)
+        let decodedCurrentApps = AppTarget.decodeSetIfPresent(from: container, forKey: .currentApps)
         currentApps = (decodedCurrentApps ?? (legacyCurrent ? apps : [])).intersection(apps)
 
         wireAPI = (try container.decodeIfPresent(ProviderWireAPI.self, forKey: .wireAPI))

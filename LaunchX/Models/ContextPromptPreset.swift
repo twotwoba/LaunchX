@@ -30,7 +30,7 @@ struct ContextPromptPreset: Identifiable, Codable {
 
 /// 上下文预设加载器（不依赖外部 JSON，内置常用模板）
 struct ContextPromptPresetLoader {
-    /// 支持全局上下文提示词的全部 CLI（Hermes 除外）
+    /// 支持全局上下文提示词的全部 CLI
     static let supportedApps: Set<AppTarget> = Set(
         AppTarget.allCases.filter { $0.supportsContextPrompt }
     )

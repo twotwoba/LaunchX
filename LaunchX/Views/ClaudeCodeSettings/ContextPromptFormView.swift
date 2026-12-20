@@ -114,7 +114,7 @@ struct ContextPromptFormView: View {
             AppTargetPickerView(apps: $apps, allowedTargets: allowedTargets)
                 .padding(.leading, 102)
 
-            Text("选择该上下文预设作用于哪些 CLI；启用时会写入对应的全局指令文件。Hermes 只支持项目级 AGENTS.md，暂不支持。")
+            Text("选择该上下文预设作用于哪些 CLI；启用时会写入对应的全局指令文件。")
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
                 .padding(.leading, 102)

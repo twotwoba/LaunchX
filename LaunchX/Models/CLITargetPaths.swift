@@ -26,9 +26,6 @@ enum CLITargetPaths {
         case .grok:
             return expand(ProcessInfo.processInfo.environment["GROK_HOME"])
                 ?? home.appendingPathComponent(".grok", isDirectory: true)
-        case .hermes:
-            return expand(ProcessInfo.processInfo.environment["HERMES_HOME"])
-                ?? home.appendingPathComponent(".hermes", isDirectory: true)
         case .pi:
             return expand(ProcessInfo.processInfo.environment["PI_CODING_AGENT_DIR"])
                 ?? home.appendingPathComponent(".pi/agent", isDirectory: true)
@@ -48,8 +45,6 @@ enum CLITargetPaths {
             return openCodeConfigFile(in: root)
         case .grok:
             return root.appendingPathComponent("config.toml")
-        case .hermes:
-            return root.appendingPathComponent("config.yaml")
         case .pi:
             return root.appendingPathComponent("models.json")
         }
@@ -57,10 +52,6 @@ enum CLITargetPaths {
 
     static func piSettingsFile() -> URL {
         rootDirectory(for: .pi).appendingPathComponent("settings.json")
-    }
-
-    static func hermesEnvFile() -> URL {
-        rootDirectory(for: .hermes).appendingPathComponent(".env")
     }
 
     static func openCodeKeyFile(for providerID: String) -> URL {
@@ -75,7 +66,7 @@ enum CLITargetPaths {
         switch target {
         case .claude:
             return homeDirectory().appendingPathComponent(".claude.json")
-        case .codex, .grok, .hermes:
+        case .codex, .grok:
             return providerFile(for: target)
         case .opencode:
             return providerFile(for: .opencode)
@@ -95,8 +86,6 @@ enum CLITargetPaths {
             return homeDirectory().appendingPathComponent(".agents/skills", isDirectory: true)
         case .grok:
             return rootDirectory(for: .grok).appendingPathComponent("skills", isDirectory: true)
-        case .hermes:
-            return rootDirectory(for: .hermes).appendingPathComponent("skills", isDirectory: true)
         }
     }
 
@@ -118,8 +107,6 @@ enum CLITargetPaths {
                 skillsWriteDirectory(for: .grok),
                 rootDirectory(for: .claude).appendingPathComponent("skills", isDirectory: true),
             ]
-        case .hermes:
-            return [skillsWriteDirectory(for: .hermes)]
         case .pi:
             return [
                 skillsWriteDirectory(for: .pi),
@@ -143,8 +130,6 @@ enum CLITargetPaths {
             return root.appendingPathComponent("rules/launchx-context.md")
         case .pi:
             return root.appendingPathComponent("AGENTS.md")
-        case .hermes:
-            return nil
         }
     }
 
@@ -175,8 +160,6 @@ enum CLITargetPaths {
                 home.appendingPathComponent(".local/bin/grok").path,
                 rootDirectory(for: .grok).appendingPathComponent("bin/grok").path,
             ]
-        case .hermes:
-            candidates = ["/opt/homebrew/bin/hermes", "/usr/local/bin/hermes", home.appendingPathComponent(".local/bin/hermes").path]
         case .pi:
             candidates = ["/opt/homebrew/bin/pi", "/usr/local/bin/pi", home.appendingPathComponent(".local/bin/pi").path]
         }

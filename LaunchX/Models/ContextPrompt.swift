@@ -89,11 +89,11 @@ struct ContextPrompt: Identifiable, Codable, Equatable {
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         content = (try? container.decode(String.self, forKey: .content)) ?? ""
-        apps = (try? container.decode(Set<AppTarget>.self, forKey: .apps)) ?? [.claude]
+        apps = AppTarget.decodeSet(from: container, forKey: .apps, default: [.claude])
         category = (try? container.decode(ContextPromptCategory.self, forKey: .category)) ?? .general
         icon = try? container.decodeIfPresent(String.self, forKey: .icon)
         iconColor = try? container.decodeIfPresent(String.self, forKey: .iconColor)
-        if let current = try? container.decodeIfPresent(Set<AppTarget>.self, forKey: .currentApps) {
+        if let current = AppTarget.decodeSetIfPresent(from: container, forKey: .currentApps) {
             currentApps = current
         } else {
             let legacyIsCurrent = (try? container.decode(Bool.self, forKey: .isCurrent)) ?? false

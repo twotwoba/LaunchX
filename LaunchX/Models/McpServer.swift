@@ -83,7 +83,7 @@ struct McpServer: Identifiable, Codable, Equatable {
         docs = try container.decodeIfPresent(String.self, forKey: .docs)
         tags = try container.decode([String].self, forKey: .tags)
         isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
-        apps = (try? container.decode(Set<AppTarget>.self, forKey: .apps)) ?? [.claude]
+        apps = AppTarget.decodeSet(from: container, forKey: .apps, default: [.claude])
     }
 
     func encode(to encoder: Encoder) throws {

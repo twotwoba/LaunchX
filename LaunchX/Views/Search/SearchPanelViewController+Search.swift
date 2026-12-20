@@ -234,7 +234,7 @@ extension SearchPanelViewController {
         let twoFAEntryResult = check2FAAliasMatch(query: query)
         let claudeCodeEntryResult = checkClaudeCodeAliasMatch(query: query)
         let codexEntryResult = checkCodexAliasMatch(query: query)
-        let newAIEntries = [AppTarget.opencode, .grok, .hermes, .pi].compactMap {
+        let newAIEntries = [AppTarget.opencode, .grok, .pi].compactMap {
             checkAIAliasMatch(query: query, target: $0)
         }
 

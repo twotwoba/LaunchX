@@ -252,7 +252,6 @@ class HotKeyService: ObservableObject {
         case .codex: return codexHotKeyId
         case .opencode: return 10
         case .grok: return 11
-        case .hermes: return 12
         case .pi: return 13
         }
     }
@@ -393,7 +392,7 @@ class HotKeyService: ObservableObject {
                 return noErr
             }
 
-            // 检查是否为 AI CLI 快捷键（Claude / Codex / OpenCode / Grok / Hermes / Pi）
+            // 检查是否为 AI CLI 快捷键（Claude / Codex / OpenCode / Grok / Pi）
             if let target = aiTarget(for: hotKeyID.id) {
                 DispatchQueue.main.async { [weak self] in
                     self?.onAIHotKeyPressed?(target)

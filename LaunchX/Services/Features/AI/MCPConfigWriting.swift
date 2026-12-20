@@ -17,7 +17,6 @@ enum MCPWriterFactory {
         case .codex: return CodexMCPWriter()
         case .opencode: return OpenCodeMCPWriter()
         case .grok: return GrokMCPWriter()
-        case .hermes: return HermesMCPWriter()
         case .pi: return PiMCPWriter()
         }
     }
@@ -332,78 +331,6 @@ struct GrokMCPWriter: MCPConfigWriting {
     }
 }
 
-// MARK: - Hermes
-
-struct HermesMCPWriter: MCPConfigWriting {
-    var target: AppTarget { .hermes }
-
-    func sync(servers: [McpServer], managedNames: Set<String>, preserveUnmanaged: Bool) throws {
-        guard let url = CLITargetPaths.mcpFile(for: .hermes) else { return }
-        var editor = YamlBlockEditor(text: ConfigFileIO.readText(url) ?? "")
-
-        let existing = editor.nestedEntries(block: "mcp_servers")
-        for name in existing {
-            if !preserveUnmanaged || managedNames.contains(name) {
-                editor.removeNestedEntry(block: "mcp_servers", entry: name)
-            }
-        }
-
-        for server in servers {
-            var lines = ["  \(server.name):"]
-            if server.transportKind == "stdio" {
-                lines.append("    command: \(YamlValue.scalar(server.commandText ?? ""))")
-                if !server.argsList.isEmpty {
-                    lines.append("    args: \(YamlValue.inlineList(server.argsList))")
-                }
-                if !server.envVars.isEmpty {
-                    lines.append("    env: \(YamlValue.inlineMap(server.envVars))")
-                }
-            } else {
-                lines.append("    url: \(YamlValue.scalar(server.remoteURL ?? ""))")
-                if !server.headerMap.isEmpty {
-                    lines.append("    headers: \(YamlValue.inlineMap(server.headerMap))")
-                }
-            }
-            editor.setNestedEntry(block: "mcp_servers", entry: server.name, renderedEntry: lines)
-        }
-
-        try ConfigFileIO.writeText(editor.serialize(), to: url)
-    }
-
-    func importServers() -> [McpServer] {
-        guard let url = CLITargetPaths.mcpFile(for: .hermes),
-              let text = ConfigFileIO.readText(url) else {
-            return []
-        }
-        let editor = YamlBlockEditor(text: text)
-        return editor.nestedEntries(block: "mcp_servers").compactMap { name in
-            let values = editor.nestedEntryValues(block: "mcp_servers", entry: name)
-            var config: [String: Any] = [:]
-            if let command = values["command"] {
-                config["command"] = command
-                if let args = values["args"] {
-                    config["args"] = InlineYAML.list(args)
-                }
-                if let env = values["env"] {
-                    config["env"] = InlineYAML.map(env)
-                }
-            } else if let url = values["url"] {
-                config["type"] = "http"
-                config["url"] = url
-                if let headers = values["headers"] {
-                    config["headers"] = InlineYAML.map(headers)
-                }
-            }
-            guard !config.isEmpty else { return nil }
-            return McpServer(
-                name: name,
-                serverConfig: config.mapValues { AnyCodable($0) },
-                apps: [.hermes]
-            )
-        }
-    }
-}
-
 // MARK: - Pi
 
 struct PiMCPWriter: MCPConfigWriting {
@@ -492,110 +419,5 @@ enum TomlRender {
     static func map(_ values: [String: String]) -> String {
         let items = values.keys.sorted().map { "\($0.tomlQuoted) = \(values[$0]!.tomlQuoted)" }
         return "{ " + items.joined(separator: ", ") + " }"
-    }
-}
-
-enum InlineYAML {
-    static func list(_ raw: String) -> [String] {
-        let body = raw.trimmingCharacters(in: .whitespaces)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        return splitTopLevel(body).map(unquote).filter { !$0.isEmpty }
-    }
-
-    static func map(_ raw: String) -> [String: String] {
-        let body = raw.trimmingCharacters(in: .whitespaces)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "{}"))
-        var result: [String: String] = [:]
-        for item in splitTopLevel(body) {
-            guard let colon = firstUnquotedColon(in: item) else { continue }
-            let key = unquote(String(item[..<colon]).trimmingCharacters(in: .whitespaces))
-            let value = unquote(String(item[item.index(after: colon)...]).trimmingCharacters(in: .whitespaces))
-            result[key] = value
-        }
-        return result
-    }
-
-    private static func splitTopLevel(_ input: String) -> [String] {
-        var result: [String] = []
-        var current = ""
-        var depth = 0
-        var inSingle = false
-        var inDouble = false
-        var escaped = false
-
-        for char in input {
-            if inDouble {
-                current.append(char)
-                if escaped { escaped = false }
-                else if char == "\\" { escaped = true }
-                else if char == "\"" { inDouble = false }
-                continue
-            }
-            if inSingle {
-                current.append(char)
-                if char == "'" { inSingle = false }
-                continue
-            }
-            switch char {
-            case "\"":
-                inDouble = true
-                current.append(char)
-            case "'":
-                inSingle = true
-                current.append(char)
-            case "[", "{":
-                depth += 1
-                current.append(char)
-            case "]", "}":
-                depth -= 1
-                current.append(char)
-            case "," where depth == 0:
-                result.append(current.trimmingCharacters(in: .whitespaces))
-                current = ""
-            default:
-                current.append(char)
-            }
-        }
-        if !current.trimmingCharacters(in: .whitespaces).isEmpty {
-            result.append(current.trimmingCharacters(in: .whitespaces))
-        }
-        return result
-    }
-
-    private static func firstUnquotedColon(in input: String) -> String.Index? {
-        var inSingle = false
-        var inDouble = false
-        var escaped = false
-        var index = input.startIndex
-        while index < input.endIndex {
-            let char = input[index]
-            if inDouble {
-                if escaped { escaped = false }
-                else if char == "\\" { escaped = true }
-                else if char == "\"" { inDouble = false }
-            } else if inSingle {
-                if char == "'" { inSingle = false }
-            } else {
-                if char == "\"" { inDouble = true }
-                else if char == "'" { inSingle = true }
-                else if char == ":" { return index }
-            }
-            index = input.index(after: index)
-        }
-        return nil
-    }
-
-    private static func unquote(_ raw: String) -> String {
-        var value = raw.trimmingCharacters(in: .whitespaces)
-        if value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") {
-            value = String(value.dropFirst().dropLast())
-            value = value
-                .replacingOccurrences(of: "\\\"", with: "\"")
-                .replacingOccurrences(of: "\\\\", with: "\\")
-        } else if value.count >= 2, value.hasPrefix("'"), value.hasSuffix("'") {
-            value = String(value.dropFirst().dropLast())
-                .replacingOccurrences(of: "''", with: "'")
-        }
-        return value
     }
 }

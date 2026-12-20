@@ -318,7 +318,7 @@ final class ClaudeProviderService: ObservableObject {
 
     // MARK: - 从新 CLI 配置导入
 
-    /// 从 OpenCode / Grok / Hermes / Pi 的现有配置导入 Provider
+    /// 从 OpenCode / Grok / Pi 的现有配置导入 Provider
     func importDefaultProvider(for target: AppTarget) -> ClaudeProvider? {
         guard target != .claude, target != .codex else { return nil }
         guard !providers.contains(where: { $0.apps.contains(target) }) else { return nil }
@@ -327,7 +327,6 @@ final class ClaudeProviderService: ObservableObject {
         switch target {
         case .opencode: imported = importOpenCodeProvider()
         case .grok: imported = importGrokProvider()
-        case .hermes: imported = importHermesProvider()
         case .pi: imported = importPiProvider()
         default: imported = nil
         }
@@ -453,10 +452,6 @@ final class ClaudeProviderService: ObservableObject {
         return makeImportedProvider(
             name: name, baseURL: baseURL, apiKey: apiKey, model: model,
             wireAPI: wire, target: .grok, extraModels: extraModels)
-    }
-
-    private func importHermesProvider() -> ClaudeProvider? {
-        HermesProviderWriter().importedProvider()
     }
 
     private func importPiProvider() -> ClaudeProvider? {

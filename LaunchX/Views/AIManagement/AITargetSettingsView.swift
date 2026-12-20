@@ -147,26 +147,11 @@ struct AITargetSettingsView: View {
         case .providers:
             ProviderListView(target: target)
         case .context:
-            if target.supportsContextPrompt {
-                ContextPromptListView(app: target)
-            } else {
-                contextUnsupportedView
-            }
+            ContextPromptListView(app: target)
         case .mcp:
             McpServerListView(target: target)
         case .skills:
             SkillListView(target: target)
-        }
-    }
-
-    private var contextUnsupportedView: some View {
-        SettingsCard(contentPadding: .settingsCardList) {
-            SettingsEmptyState(
-                systemImage: "text.bubble",
-                title: "Hermes 不支持全局上下文文件",
-                message:
-                    "Hermes 只读取项目级 AGENTS.md，以及全局 SOUL.md（身份文件）。\n为避免覆盖 SOUL.md，本面板不提供上下文写入。"
-            )
         }
     }
 
@@ -227,7 +212,6 @@ struct AITargetIcon: View {
         case .codex: return .green
         case .opencode: return .indigo
         case .grok: return .orange
-        case .hermes: return .purple
         case .pi: return .teal
         }
     }

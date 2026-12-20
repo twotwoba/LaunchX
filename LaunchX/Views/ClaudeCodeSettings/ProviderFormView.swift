@@ -31,7 +31,7 @@ struct ProviderFormView: View {
 
     private var allowedTargets: [AppTarget] {
         // Claude 固定 Anthropic Messages，Codex 固定 OpenAI Responses；
-        // OpenCode / Grok / Hermes / Pi 三种协议都支持。
+        // OpenCode / Grok / Pi 三种协议都支持。
         AppTarget.allCases.filter { $0.wireAPIs.contains(wireAPI) }
     }
 
@@ -40,7 +40,7 @@ struct ProviderFormView: View {
     }
 
     private var showsExtraModels: Bool {
-        apps.contains { $0 == .opencode || $0 == .grok || $0 == .hermes || $0 == .pi }
+        apps.contains { $0 == .opencode || $0 == .grok || $0 == .pi }
     }
 
     private var canSave: Bool {
@@ -298,7 +298,7 @@ struct ProviderFormView: View {
                     Text("附加模型")
                         .font(.system(size: 12, weight: .medium))
                         .frame(width: 90, alignment: .trailing)
-                    Text("OpenCode / Grok / Hermes / Pi 会同时写入多个模型")
+                    Text("OpenCode / Grok / Pi 会同时写入多个模型")
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
                     Spacer()
@@ -364,7 +364,7 @@ struct ProviderFormView: View {
             sectionHeader("应用到", icon: "square.stack.3d.up")
             AppTargetPickerView(apps: $apps, allowedTargets: allowedTargets)
                 .padding(.leading, 102)
-            Text("Claude 仅支持 Anthropic Messages；Codex 仅支持 OpenAI Responses；OpenCode / Grok / Hermes / Pi 三种都支持")
+            Text("Claude 仅支持 Anthropic Messages；Codex 仅支持 OpenAI Responses；OpenCode / Grok / Pi 三种都支持")
                 .font(.system(size: 10))
                 .foregroundColor(.secondary)
                 .padding(.leading, 102)
@@ -386,8 +386,6 @@ struct ProviderFormView: View {
                            value: "providers.\(editingProvider?.providerID ?? "launchx-…") · \(wireAPI.shortName)")
                 previewRow("Grok Build", shows: apps.contains(.grok),
                            value: "[model.\"launchx-…\"] api_backend=\(wireAPI.shortName)")
-                previewRow("Hermes", shows: apps.contains(.hermes),
-                           value: "model.provider=custom · api_mode=\(wireAPI.shortName)")
                 previewRow("Pi", shows: apps.contains(.pi),
                            value: "providers.launchx-… · api=\(wireAPI.shortName)")
             }

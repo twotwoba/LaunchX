@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// AI 管理主面板：Claude / Codex / OpenCode / Grok / Hermes / Pi
+/// AI 管理主面板：Claude / Codex / OpenCode / Grok / Pi
 struct AIManagementView: View {
     @State private var selectedTarget: AppTarget = .claude
 

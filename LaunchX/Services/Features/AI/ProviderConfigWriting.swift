@@ -39,7 +39,6 @@ enum ProviderWriterFactory {
         case .codex: return CodexProviderWriter()
         case .opencode: return OpenCodeProviderWriter()
         case .grok: return GrokProviderWriter()
-        case .hermes: return HermesProviderWriter()
         case .pi: return PiProviderWriter()
         }
     }
