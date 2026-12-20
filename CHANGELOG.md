@@ -2,6 +2,7 @@
 
 ## v0.6.13
 - 移除 AI 管理中的 Hermes（设置、Provider、MCP、快捷键都不再提供）
+- 修复 opencode 的 provider 的设置项
 
 ## v0.6.12
 - 修复隐藏的app程序被重复搜索的问题
