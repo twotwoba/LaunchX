@@ -366,11 +366,11 @@ final class ClaudeProviderService: ObservableObject {
 
     private func importOpenCodeProvider() -> ClaudeProvider? {
         guard let url = CLITargetPaths.providerFile(for: .opencode),
-              let root = try? OpenCodeConfigFile.read(url),
-              let providersDict = root["providers"] as? [String: Any],
-              !providersDict.isEmpty else {
+              let root = try? OpenCodeConfigFile.read(url) else {
             return nil
         }
+        let providersDict = OpenCodeProviderWriter.loadProviders(from: root)
+        guard !providersDict.isEmpty else { return nil }
 
         let modelRef = root["model"] as? String
         let providerKey = modelRef?.components(separatedBy: "/").first
@@ -378,29 +378,34 @@ final class ClaudeProviderService: ObservableObject {
             ?? (providersDict.first?.value as? [String: Any])
         guard let entry else { return nil }
 
-        let settings = entry["settings"] as? [String: Any]
-        let baseURL = settings?["baseURL"] as? String
+        let settings = (entry["settings"] as? [String: Any]) ?? (entry["options"] as? [String: Any])
+        let baseURL = (settings?["baseURL"] as? String) ?? (entry["api"] as? String)
         let apiKey = resolveOpenCodeKey(settings?["apiKey"] as? String)
 
         var model: String?
         var extraModels: [String] = []
         if let models = entry["models"] as? [String: Any] {
-            let modelKey = modelRef?.components(separatedBy: "/").dropFirst().first
-            if let key = modelKey, let first = models[key] as? [String: Any] {
-                model = first["modelID"] as? String
+            let modelKey = modelRef.map { ref -> String in
+                ref.components(separatedBy: "/").dropFirst().joined(separator: "/")
             }
-            let allIDs = models.values.compactMap { ($0 as? [String: Any])?["modelID"] as? String }
+            func resolvedID(_ key: String, _ value: [String: Any]) -> String {
+                (value["modelID"] as? String) ?? (value["id"] as? String) ?? key
+            }
+            if let key = modelKey, !key.isEmpty, let first = models[key] as? [String: Any] {
+                model = resolvedID(key, first)
+            }
+            let allIDs = models.map { resolvedID($0.key, $0.value as? [String: Any] ?? [:]) }
             if model == nil { model = allIDs.first }
             if let model {
                 extraModels = allIDs.filter { $0 != model }
             }
         }
 
-        let package = entry["package"] as? String ?? ""
+        let package = (entry["package"] as? String) ?? (entry["npm"] as? String) ?? ""
         let wire: ProviderWireAPI
         if package.contains("anthropic") {
             wire = .anthropicMessages
-        } else if package.contains("responses") {
+        } else if package.contains("responses") || package == "@ai-sdk/openai" {
             wire = .responses
         } else {
             wire = .chatCompletions

@@ -184,7 +184,8 @@ final class AIWriterTests: XCTestCase {
           "model": "other/model",
           "providers": {
             "other": { "name": "Other", "package": "pkg" }
-          }
+          },
+          "mcp": { "servers": {} }
         }
         """
         try original.write(to: url, atomically: true, encoding: .utf8)
@@ -193,23 +194,35 @@ final class AIWriterTests: XCTestCase {
         try OpenCodeProviderWriter().apply(p)
 
         let json = try XCTUnwrap(OpenCodeConfigFile.read(url))
-        let providers = try XCTUnwrap(json["providers"] as? [String: Any])
+        XCTAssertNil(json["providers"])
+        XCTAssertNil(json["mcp"])
+        let providers = try XCTUnwrap(json["provider"] as? [String: Any])
         XCTAssertNotNil(providers["other"])
         let entry = try XCTUnwrap(providers[p.providerID] as? [String: Any])
-        XCTAssertEqual(entry["package"] as? String, "@opencode/ai/providers/anthropic-compatible")
+        XCTAssertEqual(entry["npm"] as? String, "@ai-sdk/anthropic")
+        let options = try XCTUnwrap(entry["options"] as? [String: Any])
+        XCTAssertEqual(options["baseURL"] as? String, "https://api.acme.example/v1")
         XCTAssertEqual(json["model"] as? String, "\(p.providerID)/qwen3-coder")
 
         let keyURL = CLITargetPaths.openCodeKeyFile(for: p.providerID)
         XCTAssertEqual(try String(contentsOf: keyURL, encoding: .utf8), "sk-test")
     }
 
-    func testOpenCodeV1ConfigIsRejected() throws {
+    func testOpenCodeKeepsExistingV1Provider() throws {
         let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .opencode))
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try #"{"provider": {"old": {}}}"#.write(to: url, atomically: true, encoding: .utf8)
+        try #"{"provider": {"old": {"name": "Old", "npm": "@ai-sdk/openai-compatible"}}}"#
+            .write(to: url, atomically: true, encoding: .utf8)
 
-        XCTAssertThrowsError(try OpenCodeProviderWriter().apply(provider(apps: [.opencode])))
+        let p = provider(apps: [.opencode])
+        try OpenCodeProviderWriter().apply(p)
+
+        let json = try XCTUnwrap(OpenCodeConfigFile.read(url))
+        let providers = try XCTUnwrap(json["provider"] as? [String: Any])
+        XCTAssertNotNil(providers["old"])
+        let entry = try XCTUnwrap(providers[p.providerID] as? [String: Any])
+        XCTAssertEqual(entry["npm"] as? String, "@ai-sdk/openai-compatible")
     }
 
     func testClaudeRoleModelsAndOpusPlan() throws {
@@ -241,11 +254,11 @@ final class AIWriterTests: XCTestCase {
 
         let url = try XCTUnwrap(CLITargetPaths.providerFile(for: .opencode))
         let json = try XCTUnwrap(OpenCodeConfigFile.read(url))
-        let providers = try XCTUnwrap(json["providers"] as? [String: Any])
+        let providers = try XCTUnwrap(json["provider"] as? [String: Any])
         let entry = try XCTUnwrap(providers[p.providerID] as? [String: Any])
         let models = try XCTUnwrap(entry["models"] as? [String: Any])
 
-        XCTAssertEqual(models.count, 3)
+        XCTAssertEqual(Set(models.keys), ["qwen3-coder", "gpt-5", "claude-opus-4-6"])
         XCTAssertEqual(json["model"] as? String, "\(p.providerID)/qwen3-coder")
     }
 

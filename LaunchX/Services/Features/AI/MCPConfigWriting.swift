@@ -170,23 +170,29 @@ struct OpenCodeMCPWriter: MCPConfigWriting {
     func sync(servers: [McpServer], managedNames: Set<String>, preserveUnmanaged: Bool) throws {
         guard let url = CLITargetPaths.mcpFile(for: .opencode) else { return }
         var root = try OpenCodeConfigFile.read(url)
-        var mcp = root["mcp"] as? [String: Any] ?? [:]
-        var existing = mcp["servers"] as? [String: Any] ?? [:]
+        var existing = Self.serverEntries(in: root)
 
         if preserveUnmanaged {
             for name in managedNames { existing.removeValue(forKey: name) }
         } else {
             existing = [:]
         }
+        existing = existing.mapValues { OpenCodeProviderWriter.v1Server($0) }
 
         for server in servers {
             existing[server.name] = nativeEntry(for: server)
         }
-        mcp["servers"] = existing
-        root["mcp"] = mcp
+
+        if existing.isEmpty {
+            root.removeValue(forKey: "mcp")
+        } else {
+            root["mcp"] = existing
+        }
         try OpenCodeConfigFile.write(root, to: url)
     }
 
+    /// 0.14 的 MCP 是 `mcp.<name>`，且 local/remote 对象是 strict 的。
+    /// `cwd`、`oauth`、`disabled` 会让整份配置加载失败。
     private func nativeEntry(for server: McpServer) -> [String: Any] {
         if server.transportKind == "stdio" {
             var entry: [String: Any] = [
@@ -194,7 +200,6 @@ struct OpenCodeMCPWriter: MCPConfigWriting {
                 "command": ([server.commandText ?? ""] + server.argsList),
             ]
             if !server.envVars.isEmpty { entry["environment"] = server.envVars }
-            if let cwd = server.workingDirectory { entry["cwd"] = cwd }
             return entry
         }
 
@@ -204,9 +209,19 @@ struct OpenCodeMCPWriter: MCPConfigWriting {
         ]
         if !server.headerMap.isEmpty {
             entry["headers"] = server.headerMap
-            entry["oauth"] = false
         }
         return entry
+    }
+
+    private static func serverEntries(in root: [String: Any]) -> [String: Any] {
+        let mcp = root["mcp"] as? [String: Any] ?? [:]
+        var entries = mcp.filter { $0.key != "servers" && $0.key != "timeout" }
+        if let nested = mcp["servers"] as? [String: Any] {
+            for (name, value) in nested where entries[name] == nil {
+                entries[name] = value
+            }
+        }
+        return entries
     }
 
     func importServers() -> [McpServer] {
@@ -214,9 +229,7 @@ struct OpenCodeMCPWriter: MCPConfigWriting {
               let root = try? OpenCodeConfigFile.read(url) else {
             return []
         }
-        let mcp = root["mcp"] as? [String: Any] ?? [:]
-        let entries = (mcp["servers"] as? [String: Any])
-            ?? mcp.filter { $0.key != "servers" && $0.key != "timeout" }
+        let entries = Self.serverEntries(in: root)
 
         return entries.compactMap { name, value in
             guard let entry = value as? [String: Any] else { return nil }
@@ -239,10 +252,16 @@ struct OpenCodeMCPWriter: MCPConfigWriting {
                 if let headers = entry["headers"] as? [String: Any] { config["headers"] = headers }
             }
 
+            let isEnabled: Bool
+            if let enabled = entry["enabled"] as? Bool {
+                isEnabled = enabled
+            } else {
+                isEnabled = (entry["disabled"] as? Bool) != true
+            }
             return McpServer(
                 name: name,
                 serverConfig: config.mapValues { AnyCodable($0) },
-                isEnabled: (entry["disabled"] as? Bool) != true,
+                isEnabled: isEnabled,
                 apps: [.opencode]
             )
         }
