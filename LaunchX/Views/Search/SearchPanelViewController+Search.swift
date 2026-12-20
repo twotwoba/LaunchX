@@ -630,8 +630,8 @@ extension SearchPanelViewController {
             height: targetHeight
         )
 
-        // Disable window's internal constraint updates during frame set
         window.setFrame(newFrame, display: true, animate: false)
+        window.invalidateShadow()
     }
 
 }

@@ -26,18 +26,11 @@ extension SearchPanelViewController {
         ideNameLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         ideTagView.addSubview(ideNameLabel)
 
-        // Search icon (隐藏，不再显示)
-        searchIcon.image = NSImage(
-            systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
-        searchIcon.contentTintColor = .secondaryLabelColor
-        searchIcon.translatesAutoresizingMaskIntoConstraints = false
-        searchIcon.isHidden = true
-        contentView.addSubview(searchIcon)
-
         // Search field
         setPlaceholder("搜索应用或文档...")
         searchField.isBordered = false
-        searchField.backgroundColor = .clear
+        searchField.drawsBackground = false
+        searchField.usesSingleLineMode = true
         searchField.focusRingType = .none
         searchField.font = .systemFont(
             ofSize: LaunchXTheme.Typography.searchField, weight: .regular)
@@ -92,9 +85,9 @@ extension SearchPanelViewController {
 
         // Constraints
         NSLayoutConstraint.activate([
-            // IDE Tag View - 与搜索框垂直居中对齐，微调 +3 补偿视觉偏差
+            // IDE Tag View - 与搜索框垂直居中对齐
             ideTagView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
-            ideTagView.centerYAnchor.constraint(equalTo: searchField.centerYAnchor, constant: -3),
+            ideTagView.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
             ideTagView.heightAnchor.constraint(equalToConstant: 28),
 
             ideIconView.leadingAnchor.constraint(equalTo: ideTagView.leadingAnchor, constant: 6),
@@ -107,17 +100,12 @@ extension SearchPanelViewController {
                 equalTo: ideTagView.trailingAnchor, constant: -8),
             ideNameLabel.centerYAnchor.constraint(equalTo: ideTagView.centerYAnchor),
 
-            // Search icon
-            searchIcon.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 20),
-            searchIcon.centerYAnchor.constraint(equalTo: contentView.topAnchor, constant: 40),
-            searchIcon.widthAnchor.constraint(equalToConstant: 22),
-            searchIcon.heightAnchor.constraint(equalToConstant: 22),
-
             // Search field (leading 约束单独处理，用于 IDE 模式切换)
             searchField.trailingAnchor.constraint(
                 equalTo: contentView.trailingAnchor, constant: -20),
-            searchField.centerYAnchor.constraint(equalTo: searchIcon.centerYAnchor),
-            searchField.heightAnchor.constraint(equalToConstant: 32),
+            // 保留单行固有高度，让文字和编辑光标一起居中。
+            searchField.centerYAnchor.constraint(
+                equalTo: contentView.topAnchor, constant: headerHeight / 2),
 
             // Divider
             divider.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -135,7 +123,7 @@ extension SearchPanelViewController {
         // 为可能在简约模式下产生冲突的约束设置优先级
         let dividerTopConstraint = divider.topAnchor.constraint(
             equalTo: contentView.topAnchor, constant: headerHeight)
-        dividerTopConstraint.priority = .init(999)  // 略低于强制约束，允许在 80px 高度时微调
+        dividerTopConstraint.priority = .init(999)  // 略低于强制约束，允许在简约模式下微调
         dividerTopConstraint.isActive = true
 
         let noResultsTopConstraint = noResultsLabel.topAnchor.constraint(
@@ -155,11 +143,11 @@ extension SearchPanelViewController {
 
         // 创建并保存 searchField 的 leading 约束
         // 默认直接从左边开始（无搜索图标）
-        searchFieldLeadingToIcon = searchField.leadingAnchor.constraint(
+        searchFieldLeadingToContent = searchField.leadingAnchor.constraint(
             equalTo: contentView.leadingAnchor, constant: 20)
         searchFieldLeadingToTag = searchField.leadingAnchor.constraint(
             equalTo: ideTagView.trailingAnchor, constant: 12)
-        searchFieldLeadingToIcon?.isActive = true
+        searchFieldLeadingToContent?.isActive = true
 
         // UUID 生成器 UI 设置
         setupUUIDGeneratorUI()
