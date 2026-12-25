@@ -607,12 +607,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(openItem)
 
-        let closePinsItem = NSMenuItem(
-            title: "关闭所有贴图", action: #selector(closeAllPins), keyEquivalent: "")
-        closePinsItem.target = self
-        closePinsItem.isEnabled = true
-        menu.addItem(closePinsItem)
-
         menu.addItem(NSMenuItem.separator())
 
         let settingsItem = NSMenuItem(
@@ -651,10 +645,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func togglePanel() {
         print("LaunchX: togglePanel called via menubar")
         PanelManager.shared.togglePanel()
-    }
-
-    @objc func closeAllPins() {
-        PinImageManager.shared.closeAll()
     }
 
     @objc func handleQuitMenuClick() {

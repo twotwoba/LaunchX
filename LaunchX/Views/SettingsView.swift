@@ -99,14 +99,28 @@ struct GeneralSettingsView: View {
                     SettingsCardRow(
                         "菜单栏图标", subtitle: "隐藏后仍可通过主面板按 ⌘, 打开设置"
                     ) {
-                        Toggle("隐藏", isOn: $hideStatusBarIcon)
-                            .toggleStyle(CheckboxToggleStyle())
-                            .onChange(of: hideStatusBarIcon) { _, _ in
-                                // 通知 AppDelegate 实时显示/隐藏菜单栏图标
-                                NotificationCenter.default.post(
-                                    name: NSNotification.Name("hideStatusBarIconDidChange"),
-                                    object: nil)
+                        HStack(spacing: 8) {
+                            // 图标隐藏后菜单栏入口随之消失，此时在勾选框左侧保留检查更新入口
+                            if hideStatusBarIcon {
+                                Button {
+                                    UpdateService.shared.checkForUpdates(manual: true)
+                                } label: {
+                                    Text("检查更新")
+                                        .font(.system(size: 12))
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .focusable(false)
                             }
+                            Toggle("隐藏", isOn: $hideStatusBarIcon)
+                                .toggleStyle(CheckboxToggleStyle())
+                                .onChange(of: hideStatusBarIcon) { _, _ in
+                                    // 通知 AppDelegate 实时显示/隐藏菜单栏图标
+                                    NotificationCenter.default.post(
+                                        name: NSNotification.Name("hideStatusBarIconDidChange"),
+                                        object: nil)
+                                }
+                        }
                     }
                 }
 
