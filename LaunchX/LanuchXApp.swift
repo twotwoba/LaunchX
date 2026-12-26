@@ -23,6 +23,21 @@ extension Notification.Name {
 struct LaunchXApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    @MainActor
+    static func openSettings() {
+        PanelManager.shared.hidePanel()
+
+        // 打开设置时恢复权限检查（用户可能需要调整权限）
+        PermissionService.shared.startPeriodicCheck()
+
+        // 激活应用，确保设置窗口在当前活跃的空间/屏幕打开
+        NSApp.activate(ignoringOtherApps: true)
+
+        // 发送通知，让 SettingsOpenerView 通过 @Environment(\.openSettings) 打开设置
+        // 不需要切换到 regular 模式，避免 Dock 图标出现
+        NotificationCenter.default.post(name: .openSettingsNotification, object: nil)
+    }
+
     var body: some Scene {
         // 使用 Settings scene 作为设置窗口
         Settings {
@@ -653,17 +668,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettings() {
-        PanelManager.shared.hidePanel()
-
-        // 打开设置时恢复权限检查（用户可能需要调整权限）
-        PermissionService.shared.startPeriodicCheck()
-
-        // 激活应用，确保设置窗口在当前活跃的空间/屏幕打开
-        NSApp.activate(ignoringOtherApps: true)
-
-        // 发送通知，让 SettingsOpenerView 通过 @Environment(\.openSettings) 打开设置
-        // 不需要切换到 regular 模式，避免 Dock 图标出现
-        NotificationCenter.default.post(name: .openSettingsNotification, object: nil)
+        LaunchXApp.openSettings()
     }
 
     @objc func explicitQuit() {
