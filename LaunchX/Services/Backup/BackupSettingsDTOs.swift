@@ -10,6 +10,7 @@ struct GeneralSettingsBackup: Codable {
     var hideStatusBarIcon: Bool
     var hyperKeyEnabled: Bool
     var quoteSwapEnabled: Bool
+    var panelOpacity: Double
     var mainHotKey: MainHotKeyBackup
 
     private enum Keys {
@@ -18,6 +19,7 @@ struct GeneralSettingsBackup: Codable {
         static let hideStatusBarIcon = "hideStatusBarIcon"
         static let hyperKey = "keyRemapHyperKey"
         static let quoteSwap = "keyRemapQuoteSwap"
+        static let panelOpacity = "panelGlassOpacity"
     }
 
     static func read(from defaults: UserDefaults = .standard) -> GeneralSettingsBackup {
@@ -27,6 +29,7 @@ struct GeneralSettingsBackup: Codable {
             hideStatusBarIcon: defaults.bool(forKey: Keys.hideStatusBarIcon),
             hyperKeyEnabled: defaults.bool(forKey: Keys.hyperKey),
             quoteSwapEnabled: defaults.bool(forKey: Keys.quoteSwap),
+            panelOpacity: PanelGlassStyle.opacity(from: defaults),
             mainHotKey: MainHotKeyBackup.read(from: defaults)
         )
     }
@@ -37,16 +40,40 @@ struct GeneralSettingsBackup: Codable {
         defaults.set(hideStatusBarIcon, forKey: Keys.hideStatusBarIcon)
         defaults.set(hyperKeyEnabled, forKey: Keys.hyperKey)
         defaults.set(quoteSwapEnabled, forKey: Keys.quoteSwap)
+        defaults.set(panelOpacity, forKey: Keys.panelOpacity)
         mainHotKey.write(to: defaults)
     }
 
-    /// 写入后让改动立即生效：键映射、菜单栏图标、液态玻璃
+    /// 写入后让改动立即生效：键映射、菜单栏图标、液态玻璃、面板透明度
     func applyRuntimeChanges() {
         KeyRemapService.shared.applySettings(hyper: hyperKeyEnabled, quote: quoteSwapEnabled)
         NotificationCenter.default.post(
             name: NSNotification.Name("hideStatusBarIconDidChange"), object: nil)
         NotificationCenter.default.post(
             name: NSNotification.Name("enableLiquidGlassDidChange"), object: nil)
+        NotificationCenter.default.post(
+            name: PanelGlassStyle.didChangeNotification, object: nil)
+    }
+}
+
+// JSON 解码容错：v0.6.15 之前的备份没有 panelOpacity 字段，缺省回落默认值，
+// 其余字段在旧备份中必定存在，保持必解码以便暴露真正的数据损坏。
+extension GeneralSettingsBackup {
+    private enum CodingKeys: String, CodingKey {
+        case windowMode, liquidGlassEnabled, hideStatusBarIcon
+        case hyperKeyEnabled, quoteSwapEnabled, panelOpacity, mainHotKey
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        windowMode = try container.decode(String.self, forKey: .windowMode)
+        liquidGlassEnabled = try container.decode(Bool.self, forKey: .liquidGlassEnabled)
+        hideStatusBarIcon = try container.decode(Bool.self, forKey: .hideStatusBarIcon)
+        hyperKeyEnabled = try container.decode(Bool.self, forKey: .hyperKeyEnabled)
+        quoteSwapEnabled = try container.decode(Bool.self, forKey: .quoteSwapEnabled)
+        panelOpacity = try container.decodeIfPresent(Double.self, forKey: .panelOpacity)
+            ?? PanelGlassStyle.defaultOpacity
+        mainHotKey = try container.decode(MainHotKeyBackup.self, forKey: .mainHotKey)
     }
 }
 

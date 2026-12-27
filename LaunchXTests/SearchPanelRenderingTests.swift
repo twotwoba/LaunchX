@@ -75,13 +75,21 @@ final class SearchPanelRenderingTests: XCTestCase {
         }
     }
 
-    func testGlassUsesPanelRadiusAndSystemTint() async throws {
+    func testGlassRecipeFollowsAppearanceAndOpacity() async throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("需要 macOS 26") }
         let panel = LayoutController()
         _ = panel.view
         let glass = try XCTUnwrap(panel.glassEffectView as? NSGlassEffectView)
         XCTAssertEqual(glass.cornerRadius, LaunchXTheme.Radius.panel)
+
+        // 亮色：clear 玻璃 + PanelBackgroundColor 染色，alpha 即不透明度
+        PanelGlassStyle.apply(to: glass, appearance: NSAppearance(named: .aqua), opacity: 0.9)
+        XCTAssertEqual(glass.style, .clear)
+        XCTAssertEqual(try XCTUnwrap(glass.tintColor).alphaComponent, 0.9, accuracy: 0.01)
+
+        // 暗色：regular 系统玻璃 + 随不透明度加深的黑色叠加
+        PanelGlassStyle.apply(to: glass, appearance: NSAppearance(named: .darkAqua), opacity: 0.9)
         XCTAssertEqual(glass.style, .regular)
-        XCTAssertNil(glass.tintColor)
+        XCTAssertEqual(try XCTUnwrap(glass.tintColor).alphaComponent, 0.06, accuracy: 0.01)
     }
 }

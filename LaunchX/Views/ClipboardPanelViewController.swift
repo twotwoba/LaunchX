@@ -120,8 +120,6 @@ class ClipboardPanelViewController: NSViewController {
         // 2. 在 macOS 26+ 上预创建液态玻璃层
         if #available(macOS 26.0, *) {
             let gev = NSGlassEffectView()
-            gev.style = .clear
-            gev.tintColor = NSColor(named: "PanelBackgroundColor")
             gev.wantsLayer = true
             gev.layer?.cornerRadius = 28
             gev.layer?.cornerCurve = .continuous
@@ -130,6 +128,8 @@ class ClipboardPanelViewController: NSViewController {
             gev.translatesAutoresizingMaskIntoConstraints = false
             containerView.addSubview(gev)
             self.glassEffectView = gev
+            // 共享玻璃配方：亮色 clear+染色 / 暗色 regular（透明度统一由设置控制）
+            PanelGlassStyle.apply(to: gev, appearance: NSApp.effectiveAppearance)
 
             NSLayoutConstraint.activate([
                 gev.topAnchor.constraint(equalTo: containerView.topAnchor),
@@ -166,9 +166,23 @@ class ClipboardPanelViewController: NSViewController {
             name: NSNotification.Name("enableLiquidGlassDidChange"),
             object: nil
         )
+
+        // 监听透明度滑块与系统外观变化，重应用面板底色配方
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleLiquidGlassSettingDidChange),
+            name: PanelGlassStyle.didChangeNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleLiquidGlassSettingDidChange),
+            name: NSApplication.effectiveAppearanceDidChangeNotification,
+            object: nil
+        )
     }
 
-    /// 处理液态玻璃设置变化
+    /// 处理液态玻璃设置变化（同时响应透明度滑块与系统外观变化）
     @objc func handleLiquidGlassSettingDidChange() {
         let useLiquidGlass =
             UserDefaults.standard.object(forKey: "enableLiquidGlass") as? Bool ?? true
@@ -176,14 +190,19 @@ class ClipboardPanelViewController: NSViewController {
         if #available(macOS 26.0, *) {
             glassEffectView?.isHidden = !useLiquidGlass
             visualEffectView?.isHidden = useLiquidGlass
-            if !useLiquidGlass {
-                visualEffectView?.material = .hudWindow
+
+            // 重应用玻璃配方（亮/暗外观 + 透明度滑块）
+            if useLiquidGlass, let glass = glassEffectView as? NSGlassEffectView {
+                PanelGlassStyle.apply(to: glass, appearance: NSApp.effectiveAppearance)
             }
         } else {
             // 旧版本系统：仅使用 VisualEffectView，通过切换材质模拟
             glassEffectView?.isHidden = true
             visualEffectView?.isHidden = false
-            visualEffectView?.material = .hudWindow
+        }
+        // 非玻璃路径：毛玻璃材质 + 透明度（滑块对 hudWindow 模式同样生效）
+        if let vev = visualEffectView, !vev.isHidden {
+            PanelGlassStyle.apply(to: vev, appearance: NSApp.effectiveAppearance)
         }
     }
 

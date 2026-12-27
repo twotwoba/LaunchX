@@ -21,6 +21,7 @@ final class BackupModelTests: XCTestCase {
                 hideStatusBarIcon: true,
                 hyperKeyEnabled: true,
                 quoteSwapEnabled: false,
+                panelOpacity: 0.42,
                 mainHotKey: MainHotKeyBackup(
                     useDoubleTap: false, doubleTapModifier: nil, keyCode: 49, modifiers: 2048)
             ),
@@ -75,6 +76,7 @@ final class BackupModelTests: XCTestCase {
         XCTAssertEqual(decoded.metadata.exportDate, model.metadata.exportDate)
         XCTAssertEqual(decoded.generalSettings?.windowMode, "simple")
         XCTAssertEqual(decoded.generalSettings?.mainHotKey.keyCode, 49)
+        XCTAssertEqual(decoded.generalSettings?.panelOpacity, 0.42)
         XCTAssertEqual(decoded.searchSettings?.systemSettingsSearchEnabled, false)
         XCTAssertEqual(decoded.searchSettings?.config?.documentScopes, ["/tmp"])
         XCTAssertEqual(decoded.currencySettings?.defaultTargetCode, "USD")
@@ -188,10 +190,12 @@ final class BackupModelTests: XCTestCase {
         defaults.set(true, forKey: "keyRemapHyperKey")
         defaults.set(49, forKey: "hotKeyKeyCode")
         defaults.set(2048, forKey: "hotKeyModifiers")
+        defaults.set(0.42, forKey: "panelGlassOpacity")
 
         let snapshot = GeneralSettingsBackup.read(from: defaults)
         XCTAssertEqual(snapshot.windowMode, "simple")
         XCTAssertEqual(snapshot.mainHotKey.keyCode, 49)
+        XCTAssertEqual(snapshot.panelOpacity, 0.42, accuracy: 0.0001)
 
         defaults.removePersistentDomain(forName: suiteName)
         snapshot.write(to: defaults)
@@ -202,8 +206,29 @@ final class BackupModelTests: XCTestCase {
         XCTAssertEqual(restored.hideStatusBarIcon, true)
         XCTAssertEqual(restored.mainHotKey.keyCode, 49)
         XCTAssertEqual(restored.mainHotKey.modifiers, 2048)
+        XCTAssertEqual(restored.panelOpacity, 0.42, accuracy: 0.0001)
 
         defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    /// v0.6.15 之前的备份没有 panelOpacity 字段，解码回落默认值且不报错
+    func testGeneralSettingsLegacyJSONDecodesWithDefaultOpacity() throws {
+        let legacyJSON = """
+        {
+          "windowMode": "full",
+          "liquidGlassEnabled": true,
+          "hideStatusBarIcon": false,
+          "hyperKeyEnabled": false,
+          "quoteSwapEnabled": false,
+          "mainHotKey": {
+            "useDoubleTap": true, "doubleTapModifier": "command",
+            "keyCode": 49, "modifiers": 1048576
+          }
+        }
+        """
+        let decoded = try BackupModel.makeDecoder().decode(
+            GeneralSettingsBackup.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.panelOpacity, PanelGlassStyle.defaultOpacity)
     }
 
     func testMainHotKeyBackupWritesExplicitZeroWhenUnset() throws {

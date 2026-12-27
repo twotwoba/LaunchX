@@ -67,6 +67,8 @@ struct GeneralSettingsView: View {
     // Window Mode persistence
     @AppStorage("defaultWindowMode") private var windowModeString: String = "full"
     @AppStorage("enableLiquidGlass") private var enableLiquidGlass: Bool = true
+    // 面板不透明度（搜索/剪贴板/翻译统一生效）
+    @AppStorage(PanelGlassStyle.opacityKey) private var panelOpacity: Double = PanelGlassStyle.defaultOpacity
     // 隐藏菜单栏图标
     @AppStorage("hideStatusBarIcon") private var hideStatusBarIcon: Bool = false
 
@@ -151,6 +153,28 @@ struct GeneralSettingsView: View {
                                         name: NSNotification.Name("enableLiquidGlassDidChange"),
                                         object: nil)
                                 }
+                        }
+                    }
+
+                    // 面板透明度：亮色走玻璃染色 alpha，暗色走黑色叠加 alpha，
+                    // 关闭液态玻璃时走毛玻璃视图 alpha——三种模式都能实时生效
+                    SettingsCardDivider()
+                    SettingsCardRow(
+                        "面板透明度",
+                        subtitle: "数值越低面板越通透，对搜索、剪贴板与翻译面板统一生效"
+                    ) {
+                        HStack(spacing: 8) {
+                            Slider(value: $panelOpacity, in: PanelGlassStyle.opacityRange)
+                                .frame(width: 160)
+                            Text("\(Int((panelOpacity * 100).rounded()))%")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .frame(width: 36, alignment: .trailing)
+                        }
+                        .onChange(of: panelOpacity) { _, _ in
+                            NotificationCenter.default.post(
+                                name: PanelGlassStyle.didChangeNotification, object: nil)
                         }
                     }
                 }
