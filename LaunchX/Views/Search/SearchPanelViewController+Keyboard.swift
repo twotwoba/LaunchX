@@ -267,11 +267,7 @@ extension SearchPanelViewController {
             }
             // Cmd+, - 打开设置（菜单栏图标被隐藏时的设置入口兜底）
             if event.modifierFlags.contains(.command) && event.keyCode == 43 {
-                PanelManager.shared.hidePanel()
-                // 打开设置时恢复权限检查（与菜单栏入口行为一致）
-                PermissionService.shared.startPeriodicCheck()
-                NSApp.activate(ignoringOtherApps: true)
-                NotificationCenter.default.post(name: .openSettingsNotification, object: nil)
+                LaunchXApp.openSettings()
                 return nil
             }
             // 注：此处曾有另两段与上方重复的 '=' 处理死代码（同层 switch 内不可达），已合并为上面一段

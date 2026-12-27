@@ -53,6 +53,7 @@ enum LaunchXTheme {
     }
 
     enum Size {
+        static let searchHeaderHeight: CGFloat = 68
         static let rowHeight: CGFloat = 44
         static let sectionHeaderHeight: CGFloat = 28
         static let icon: CGFloat = 26

@@ -818,6 +818,11 @@ extension SearchPanelViewController {
         guard results.indices.contains(selectedIndex) else { return }
         let item = results[selectedIndex]
 
+        if item == Self.settingsEntry {
+            LaunchXApp.openSettings()
+            return
+        }
+
         // 提醒事项：点击切换完成状态，完成后自动收起面板
         if item.isReminder, let identifier = item.reminderIdentifier {
             RemindersService.shared.toggleCompletion(identifier: identifier) {

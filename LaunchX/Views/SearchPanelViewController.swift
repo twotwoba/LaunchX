@@ -28,7 +28,6 @@ class SearchPanelViewController: NSViewController {
     var visualEffectView: NSVisualEffectView?
     var glassEffectView: NSView?
     let searchField = NSTextField()
-    let searchIcon = NSImageView()
     let tableView = NSTableView()
     let scrollView = NSScrollView()
     let divider = NSBox()
@@ -226,7 +225,7 @@ class SearchPanelViewController: NSViewController {
 
     // MARK: - Constants
     let rowHeight: CGFloat = 44
-    let headerHeight: CGFloat = 80
+    let headerHeight = LaunchXTheme.Size.searchHeaderHeight
 
     // Placeholder 样式
     func setPlaceholder(_ text: String) {
@@ -239,40 +238,29 @@ class SearchPanelViewController: NSViewController {
     }
 
     // 用于 IDE 模式切换的约束
-    var searchFieldLeadingToIcon: NSLayoutConstraint?
+    var searchFieldLeadingToContent: NSLayoutConstraint?
     var searchFieldLeadingToTag: NSLayoutConstraint?
 
     // MARK: - Lifecycle
 
     override func loadView() {
         let containerView = NSView()
+        // 玻璃、毛玻璃和内容是同级视图，在共同父层统一裁剪。
         containerView.wantsLayer = true
+        containerView.layer?.cornerRadius = LaunchXTheme.Radius.panel
+        containerView.layer?.cornerCurve = .continuous
+        containerView.layer?.masksToBounds = true
         self.view = containerView
 
-        // 1. 阴影层 - 用于显示外部阴影
-        let shadowLayer = CALayer()
-        shadowLayer.backgroundColor = NSColor.clear.cgColor
-        shadowLayer.cornerRadius = LaunchXTheme.Radius.panel
-        shadowLayer.cornerCurve = .continuous
-        shadowLayer.shadowColor = NSColor.black.cgColor
-        shadowLayer.shadowOpacity = 0.28
-        shadowLayer.shadowOffset = CGSize(width: 0, height: -14)
-        shadowLayer.shadowRadius = 34
-        containerView.layer?.addSublayer(shadowLayer)
-        containerView.layer?.setValue(shadowLayer, forKey: "shadowLayer")
-
-        // 2. 创建内容承载视图 (contentView)
+        // 外部阴影由 FloatingPanel.hasShadow 提供。
         // 所有的搜索框、列表等都放在这个层，背景切换时不影响内容
         let contentWrapper = NSView()
         contentWrapper.wantsLayer = true
-        contentWrapper.layer?.cornerRadius = LaunchXTheme.Radius.panel
-        contentWrapper.layer?.cornerCurve = .continuous
-        contentWrapper.layer?.masksToBounds = true
         contentWrapper.translatesAutoresizingMaskIntoConstraints = false
         containerView.addSubview(contentWrapper)
         self.contentView = contentWrapper
 
-        // 3. 预创建两种效果视图，根据设置切换可见性
+        // 预创建两种效果视图，根据设置切换可见性
         setupEffectViews(in: containerView)
 
         NSLayoutConstraint.activate([
@@ -293,10 +281,6 @@ class SearchPanelViewController: NSViewController {
         vev.blendingMode = .behindWindow
         vev.state = .active
         vev.wantsLayer = true
-        vev.layer?.cornerRadius = LaunchXTheme.Radius.panel
-        vev.layer?.cornerCurve = .continuous
-        vev.layer?.masksToBounds = true
-        vev.layer?.borderWidth = 0
         vev.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(vev, positioned: .below, relativeTo: contentView)
         self.visualEffectView = vev
@@ -304,13 +288,9 @@ class SearchPanelViewController: NSViewController {
         // 在 macOS 26+ 上预创建液态玻璃层
         if #available(macOS 26.0, *) {
             let gev = NSGlassEffectView()
-            gev.style = .clear
-            gev.tintColor = NSColor(named: "PanelBackgroundColor")
-            gev.wantsLayer = true
-            gev.layer?.cornerRadius = LaunchXTheme.Radius.panel
-            gev.layer?.cornerCurve = .continuous
-            gev.layer?.masksToBounds = true
-            gev.layer?.borderWidth = 0
+            // 原生玻璃高光与最外层圆角对齐。
+            gev.style = .regular
+            gev.cornerRadius = LaunchXTheme.Radius.panel
             gev.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(gev, positioned: .below, relativeTo: contentView)
             self.glassEffectView = gev
@@ -373,14 +353,6 @@ class SearchPanelViewController: NSViewController {
         // Register for panel hide callback
         PanelManager.shared.onWillHide = { [weak self] in
             self?.resetState()
-        }
-    }
-
-    override func viewDidLayout() {
-        super.viewDidLayout()
-        // 更新阴影层的 frame 以匹配视图大小
-        if let shadowLayer = view.layer?.value(forKey: "shadowLayer") as? CALayer {
-            shadowLayer.frame = view.bounds
         }
     }
 
@@ -531,6 +503,7 @@ class SearchPanelViewController: NSViewController {
             visualEffectView?.isHidden = false
             visualEffectView?.material = .hudWindow
         }
+        view.window?.invalidateShadow()
     }
 
     /// 处理工具配置变化

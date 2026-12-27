@@ -221,8 +221,22 @@ extension SearchPanelViewController {
         }
     }
 
+    static let settingsEntry = SearchResult(
+        name: "LaunchX 设置", path: "launchx://settings", icon: NSApp.applicationIconImage,
+        isDirectory: false, subtitle: "快捷键 ⌘,")
+
+    private static func matchesSettings(_ query: String) -> Bool {
+        switch query.lowercased().filter({ !$0.isWhitespace }) {
+        case "设置", "应用设置", "偏好设置", "launchx设置", "shezhi",
+             "settings", "preferences", "launchxsettings":
+            return true
+        default:
+            return false
+        }
+    }
+
     /// 主线程组装最终结果并刷新 UI
-    private func finalizeSearch(query: String, searchResults: [SearchResult]) {
+    func finalizeSearch(query: String, searchResults: [SearchResult]) {
         let defaultSearchLinks = getDefaultSearchWebLinks()
 
         // 过滤掉已经在搜索结果中的默认搜索（避免重复显示）
@@ -243,6 +257,9 @@ extension SearchPanelViewController {
 
         // 构建最终结果（扩展入口优先）
         var finalResults: [SearchResult] = []
+        if Self.matchesSettings(query) {
+            finalResults.append(Self.settingsEntry)
+        }
         if let bookmarkEntry = bookmarkEntryResult { finalResults.append(bookmarkEntry) }
         if let twoFAEntry = twoFAEntryResult { finalResults.append(twoFAEntry) }
         if let claudeCodeEntry = claudeCodeEntryResult { finalResults.append(claudeCodeEntry) }
@@ -630,8 +647,8 @@ extension SearchPanelViewController {
             height: targetHeight
         )
 
-        // Disable window's internal constraint updates during frame set
         window.setFrame(newFrame, display: true, animate: false)
+        window.invalidateShadow()
     }
 
 }

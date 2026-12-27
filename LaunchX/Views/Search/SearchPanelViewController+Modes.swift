@@ -532,7 +532,7 @@ extension SearchPanelViewController {
         ideNameLabel.stringValue = app.name
 
         // 切换 searchField 的 leading 约束
-        searchFieldLeadingToIcon?.isActive = false
+        searchFieldLeadingToContent?.isActive = false
         searchFieldLeadingToTag?.isActive = true
     }
 
@@ -543,7 +543,7 @@ extension SearchPanelViewController {
 
         // 切换 searchField 的 leading 约束
         searchFieldLeadingToTag?.isActive = false
-        searchFieldLeadingToIcon?.isActive = true
+        searchFieldLeadingToContent?.isActive = true
     }
 
     /// IDE 项目模式下的搜索
@@ -633,7 +633,7 @@ extension SearchPanelViewController {
         ideNameLabel.stringValue = folder.name
 
         // 切换 searchField 的 leading 约束
-        searchFieldLeadingToIcon?.isActive = false
+        searchFieldLeadingToContent?.isActive = false
         searchFieldLeadingToTag?.isActive = true
     }
 
@@ -712,7 +712,7 @@ extension SearchPanelViewController {
         ideNameLabel.stringValue = webLink.name
 
         // 切换 searchField 的 leading 约束
-        searchFieldLeadingToIcon?.isActive = false
+        searchFieldLeadingToContent?.isActive = false
         searchFieldLeadingToTag?.isActive = true
     }
 
@@ -916,7 +916,7 @@ extension SearchPanelViewController {
         ideNameLabel.stringValue = result.name
 
         // 切换 searchField 的 leading 约束
-        searchFieldLeadingToIcon?.isActive = false
+        searchFieldLeadingToContent?.isActive = false
         searchFieldLeadingToTag?.isActive = true
 
         // 根据实用工具类型决定是否显示搜索框
@@ -1191,7 +1191,7 @@ extension SearchPanelViewController {
         ideNameLabel.stringValue = "搜索书签"
 
         // 切换 searchField 的 leading 约束（避免与标签重叠）
-        searchFieldLeadingToIcon?.isActive = false
+        searchFieldLeadingToContent?.isActive = false
         searchFieldLeadingToTag?.isActive = true
 
         // 更新搜索框占位符
@@ -1364,7 +1364,7 @@ extension SearchPanelViewController {
         ideNameLabel.stringValue = "2FA 短信"
 
         // 切换 searchField 的 leading 约束（避免与标签重叠）
-        searchFieldLeadingToIcon?.isActive = false
+        searchFieldLeadingToContent?.isActive = false
         searchFieldLeadingToTag?.isActive = true
 
         // 更新搜索框占位符
