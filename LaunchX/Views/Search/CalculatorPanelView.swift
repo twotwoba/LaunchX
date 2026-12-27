@@ -261,6 +261,9 @@ final class CalculatorHistoryRowView: NSView {
     /// 结果文本(复制用)
     private(set) var result: String = ""
 
+    /// hover 高亮态:不盲信 enter/exit 事件,由 syncHoverWithCursor 按光标位置重算
+    private var isHovered = false
+
     private static let rowHeight: CGFloat = 28
     /// 行左右内边距(标签铺满行宽,文本左对齐)
     static let horizontalPadding: CGFloat = 8
@@ -393,11 +396,38 @@ final class CalculatorHistoryRowView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        layer?.backgroundColor = LaunchXTheme.Color.rowHover.cgColor
+        // 滚动中滑入行的 enter 可能滞后,按光标实际位置重算
+        syncHoverWithCursor()
     }
 
     override func mouseExited(with event: NSEvent) {
-        layer?.backgroundColor = nil
+        isHovered = false
+        updateRowBackground()
+    }
+
+    /// 按当前光标位置重算 hover 高亮。
+    /// 滚动时鼠标不动,AppKit 不会给滑走的行补发 mouseExited,导致多行同时高亮。
+    func syncHoverWithCursor() {
+        guard let window, window.isKeyWindow else {
+            if isHovered {
+                isHovered = false
+                updateRowBackground()
+            }
+            return
+        }
+
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        // visibleRect 已按滚动裁剪,部分露出时不视为 hover
+        let hovered = visibleRect.contains(point)
+
+        if hovered != isHovered {
+            isHovered = hovered
+            updateRowBackground()
+        }
+    }
+
+    private func updateRowBackground() {
+        layer?.backgroundColor = isHovered ? LaunchXTheme.Color.rowHover.cgColor : nil
     }
 }
 
@@ -536,6 +566,14 @@ final class CalculatorPanelView: NSView {
         historyScrollView.drawsBackground = false
         historyScrollView.autohidesScrollers = true
         installHistoryStack()
+
+        // 滚动时鼠标不动,tracking area 不会触发 enter/exit,需要手动同步行 hover
+        historyScrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleHistoryScroll),
+            name: NSView.boundsDidChangeNotification,
+            object: historyScrollView.contentView)
         addSubview(historyScrollView)
 
         // 空历史占位
@@ -603,6 +641,16 @@ final class CalculatorPanelView: NSView {
                 equalTo: historyScrollView.contentView.topAnchor),
             bottom,
         ])
+    }
+
+    // MARK: 滚动
+
+    /// 滚动时按光标位置刷新可见行的 hover,清掉滑走行的残留高亮
+    @objc private func handleHistoryScroll() {
+        let visible = historyScrollView.contentView.documentVisibleRect
+        for row in historyStackView.arrangedSubviews where visible.intersects(row.frame) {
+            (row as? CalculatorHistoryRowView)?.syncHoverWithCursor()
+        }
     }
 
     // MARK: 动作
