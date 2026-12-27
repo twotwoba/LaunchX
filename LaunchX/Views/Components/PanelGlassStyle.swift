@@ -5,7 +5,8 @@ import AppKit
 // 搜索 / 剪贴板 / AI 翻译三个浮动面板共用的背景配方（此前三处各自手写，已收敛到这里）：
 // - 亮色外观：.clear 玻璃 + PanelBackgroundColor 染色（PR #22 曾整体改为 .regular，
 //   亮色下系统白底过重、丢失原有通透感，现按外观回退）；
-// - 暗色外观：.regular 系统玻璃（#22 引入，系统自适应底色），叠加随不透明度加深的黑色 tint。
+// - 暗色外观：.regular 系统玻璃（#22 引入，系统自适应底色），滑块直接控制玻璃视图
+//   整体 alpha——黑色 tint 只会「更黑」不会「更透」，无法表达真正的透明度。
 // 不透明度由设置页「面板透明度」滑块（panelGlassOpacity）控制，三个面板统一生效。
 enum PanelGlassStyle {
 
@@ -39,15 +40,17 @@ enum PanelGlassStyle {
     ) {
         let value = value ?? opacity()
         if isDarkAppearance(appearance) {
-            // 暗色：regular 系统玻璃 + 随不透明度加深的黑色叠加
-            // （90% 时叠加极淡，与 #22 纯 regular 观感基本一致；越通透叠加越少）
+            // 暗色：regular 系统玻璃 + 玻璃视图整体淡出。
+            // 不能用黑色 tint 表达透明度—— tint 只会压暗、玻璃模糊材质不变，
+            // 滑块调低只会「更黑」；淡出整个视图才能让壁纸真正透出来。
             glassView.style = .regular
-            glassView.tintColor = NSColor.black.withAlphaComponent(
-                CGFloat((1 - value) * 0.6))
+            glassView.tintColor = nil
+            glassView.alphaValue = CGFloat(value)
         } else {
             // 亮色：clear 玻璃 + PanelBackgroundColor 染色，alpha 即不透明度
             glassView.style = .clear
             glassView.tintColor = lightTint(opacity: value)
+            glassView.alphaValue = 1
         }
     }
 
@@ -68,7 +71,7 @@ enum PanelGlassStyle {
     static func lightTint(opacity value: Double) -> NSColor? {
         guard let base = NSColor(named: "PanelBackgroundColor") else { return nil }
         var resolved: NSColor?
-        NSAppearance(named: .aqua).performAsCurrentDrawingAppearance {
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
             resolved = base.usingColorSpace(.sRGB)
         }
         guard let srgb = resolved else { return nil }

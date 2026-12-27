@@ -10,6 +10,8 @@ class AITranslatePanelViewController: NSViewController {
     var containerView: NSView?
     private var visualEffectView: NSVisualEffectView?
     private var glassEffectView: NSView?
+    /// KVO 系统外观变化（AppKit 没有对应通知，官方推荐 KVO effectiveAppearance）
+    private var appearanceObservation: NSKeyValueObservation?
     private var titleBar: NSView?
     private var titleLabel: NSTextField?
 
@@ -64,19 +66,22 @@ class AITranslatePanelViewController: NSViewController {
             object: nil
         )
 
-        // 监听透明度滑块与系统外观变化，重应用面板底色配方
+        // 监听透明度滑块变化，重应用面板底色配方
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleLiquidGlassSettingDidChange),
             name: PanelGlassStyle.didChangeNotification,
             object: nil
         )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleLiquidGlassSettingDidChange),
-            name: NSApplication.effectiveAppearanceDidChangeNotification,
-            object: nil
-        )
+
+        // KVO 系统外观变化：面板常驻后台时也能收到亮/暗切换并重应用配方
+        // （KVO 回调由 AppKit 在主线程派发）
+        appearanceObservation = NSApp.observe(\.effectiveAppearance, options: []) {
+            [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.handleLiquidGlassSettingDidChange()
+            }
+        }
     }
 
     /// 处理液态玻璃设置变化（同时响应透明度滑块与系统外观变化）

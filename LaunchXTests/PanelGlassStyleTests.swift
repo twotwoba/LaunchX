@@ -46,11 +46,12 @@ final class PanelGlassStyleTests: XCTestCase {
     func testLightGlassTintAlphaFollowsOpacity() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("需要 macOS 26") }
         let glass = NSGlassEffectView()
-        let light = NSAppearance(named: .aqua)
+        let light = try XCTUnwrap(NSAppearance(named: .aqua))
         var previousAlpha: CGFloat = -1
         for value: Double in [0.3, 0.5, 0.7, 0.9, 1.0] {
             PanelGlassStyle.apply(to: glass, appearance: light, opacity: value)
             XCTAssertEqual(glass.style, .clear)
+            XCTAssertEqual(glass.alphaValue, 1, accuracy: 0.001, "亮色透明度走染色 alpha，视图本身不淡出")
             let alpha = try XCTUnwrap(glass.tintColor).alphaComponent
             XCTAssertEqual(alpha, CGFloat(value), accuracy: 0.01)
             XCTAssertGreaterThan(alpha, previousAlpha, "滑块调低应更通透（alpha 单调递减）")
@@ -58,26 +59,28 @@ final class PanelGlassStyleTests: XCTestCase {
         }
     }
 
-    func testDarkGlassOverlaysBlackAsOpacityDecreases() throws {
+    func testDarkGlassFadesGlassViewForRealTransparency() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("需要 macOS 26") }
         let glass = NSGlassEffectView()
-        let dark = NSAppearance(named: .darkAqua)
+        let dark = try XCTUnwrap(NSAppearance(named: .darkAqua))
 
-        // 默认 90%：叠加极淡，与 PR #22 纯 regular 观感基本一致
+        // 暗色：滑块直接控制玻璃视图整体 alpha——黑色 tint 只会更黑不会更透
         PanelGlassStyle.apply(to: glass, appearance: dark, opacity: PanelGlassStyle.defaultOpacity)
         XCTAssertEqual(glass.style, .regular)
-        XCTAssertEqual(try XCTUnwrap(glass.tintColor).alphaComponent, 0.06, accuracy: 0.01)
+        XCTAssertNil(glass.tintColor)
+        XCTAssertEqual(glass.alphaValue, PanelGlassStyle.defaultOpacity, accuracy: 0.001)
 
-        // 30%：叠加明显加深
         PanelGlassStyle.apply(to: glass, appearance: dark, opacity: 0.3)
-        XCTAssertEqual(try XCTUnwrap(glass.tintColor).alphaComponent, 0.42, accuracy: 0.01)
+        XCTAssertEqual(glass.style, .regular)
+        XCTAssertEqual(glass.alphaValue, 0.3, accuracy: 0.001)
     }
 
     // MARK: - 毛玻璃（非玻璃模式）
 
-    func testFrostedEffectAppliesMaterialAndViewAlpha() {
+    func testFrostedEffectAppliesMaterialAndViewAlpha() throws {
         let vev = NSVisualEffectView()
-        PanelGlassStyle.apply(to: vev, appearance: NSAppearance(named: .aqua), opacity: 0.5)
+        let light = try XCTUnwrap(NSAppearance(named: .aqua))
+        PanelGlassStyle.apply(to: vev, appearance: light, opacity: 0.5)
         XCTAssertEqual(vev.material, .hudWindow)
         XCTAssertEqual(vev.alphaValue, 0.5, accuracy: 0.001)
     }

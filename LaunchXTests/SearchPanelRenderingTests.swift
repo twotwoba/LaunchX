@@ -83,13 +83,16 @@ final class SearchPanelRenderingTests: XCTestCase {
         XCTAssertEqual(glass.cornerRadius, LaunchXTheme.Radius.panel)
 
         // 亮色：clear 玻璃 + PanelBackgroundColor 染色，alpha 即不透明度
-        PanelGlassStyle.apply(to: glass, appearance: NSAppearance(named: .aqua), opacity: 0.9)
+        let light = try XCTUnwrap(NSAppearance(named: .aqua))
+        PanelGlassStyle.apply(to: glass, appearance: light, opacity: 0.9)
         XCTAssertEqual(glass.style, .clear)
         XCTAssertEqual(try XCTUnwrap(glass.tintColor).alphaComponent, 0.9, accuracy: 0.01)
 
-        // 暗色：regular 系统玻璃 + 随不透明度加深的黑色叠加
-        PanelGlassStyle.apply(to: glass, appearance: NSAppearance(named: .darkAqua), opacity: 0.9)
+        // 暗色：regular 系统玻璃，滑块直接淡出玻璃视图（真正的透明度）
+        let dark = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        PanelGlassStyle.apply(to: glass, appearance: dark, opacity: 0.9)
         XCTAssertEqual(glass.style, .regular)
-        XCTAssertEqual(try XCTUnwrap(glass.tintColor).alphaComponent, 0.06, accuracy: 0.01)
+        XCTAssertNil(glass.tintColor)
+        XCTAssertEqual(glass.alphaValue, 0.9, accuracy: 0.01)
     }
 }
