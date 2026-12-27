@@ -121,7 +121,7 @@ struct OnboardingView: View {
                 permissionService.requestAccessibility()
             }
         } message: {
-            Text("辅助功能权限是必需的，快捷键 ⌥Space 将无法唤起搜索面板。\n\n请点击上方\"去授权\"按钮。")
+            Text("辅助功能权限是必需的，快捷键（默认双击 ⌥）将无法唤起搜索面板。\n\n请点击上方\"去授权\"按钮。")
         }
     }
 }

@@ -8,7 +8,7 @@ A modern, elegant, and intelligent macOS launcher. High-performance app and file
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange.svg)
 ![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)
 
-**Search apps, files, bookmarks, clipboard history, and reminders; dispatch Claude Code / Codex — all starting from `⌥Space`.**
+**Search apps, files, bookmarks, clipboard history, and reminders; dispatch Claude Code / Codex — all starting from a double-press of `⌥` (Option).**
 
 ## Screenshot
 

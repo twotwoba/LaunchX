@@ -552,9 +552,8 @@ extension SearchPanelViewController {
         NSLayoutConstraint.activate([
             shortcutHintView.trailingAnchor.constraint(
                 equalTo: contentView.trailingAnchor, constant: -16),
-            // 尽量下沉到底部空白条，避免压住最后一行结果
             shortcutHintView.bottomAnchor.constraint(
-                equalTo: contentView.bottomAnchor, constant: -4),
+                equalTo: contentView.bottomAnchor, constant: -12),
             shortcutHintView.heightAnchor.constraint(equalToConstant: 20),
         ])
     }

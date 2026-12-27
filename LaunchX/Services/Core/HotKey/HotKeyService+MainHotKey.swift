@@ -59,7 +59,8 @@ extension HotKeyService {
                 // 键位显式存为 0：备份中记录的就是「未设置主快捷键」，不要回填默认快捷键
                 clearHotKey()
             } else {
-                registerMainHotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey))
+                // 全新安装（无任何保存记录）：默认双击 ⌥；老用户已有的保存值不受影响
+                enableDoubleTapModifier(.option)
             }
         }
     }

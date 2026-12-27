@@ -128,18 +128,18 @@ class HotKeyService: ObservableObject {
     var mainHotKeyRef: EventHotKeyRef?
     let mainHotKeyId: UInt32 = 1
 
-    /// 主快捷键的按键代码
-    @Published var currentKeyCode: UInt32 = UInt32(kVK_Space)
+    /// 主快捷键的按键代码（默认无双击修饰键时为 0）
+    @Published var currentKeyCode: UInt32 = 0
     /// 主快捷键的修饰键
-    @Published var currentModifiers: UInt32 = UInt32(optionKey)
+    @Published var currentModifiers: UInt32 = 0
     @Published var isEnabled: Bool = true
 
     // MARK: - 双击修饰键支持
 
-    /// 是否使用双击修饰键模式
-    @Published var useDoubleTapModifier: Bool = false
+    /// 是否使用双击修饰键模式（默认启动快捷键 = 双击 ⌥）
+    @Published var useDoubleTapModifier: Bool = true
     /// 当前设置的双击修饰键
-    @Published var doubleTapModifier: DoubleTapModifier = .command
+    @Published var doubleTapModifier: DoubleTapModifier = .option
 
     /// 双击检测相关
     var lastModifierPressTime: Date?

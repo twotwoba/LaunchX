@@ -393,7 +393,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 只有辅助功能权限授予后才设置热键
         guard AXIsProcessTrusted() else { return }
 
-        // Setup Global HotKey (Option + Space)
+        // Setup Global HotKey（默认双击 ⌥ 唤起）
         HotKeyService.shared.setupGlobalHotKey()
 
         // Bind HotKey Action

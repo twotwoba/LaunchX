@@ -8,7 +8,7 @@
 ![Swift](https://img.shields.io/badge/Swift-5.9-orange.svg)
 ![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)
 
-**搜索应用、文件、书签、剪贴板、提醒事项，调度 Claude Code / Codex —— 一切从 `⌥Space` 开始。**
+**搜索应用、文件、书签、剪贴板、提醒事项，调度 Claude Code / Codex —— 一切从双击 `⌥` 开始。**
 
 ## 截图
 
