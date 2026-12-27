@@ -654,8 +654,8 @@ extension SearchPanelViewController {
             // 获取工具配置用于查找别名等信息
             let config = ToolsConfig.load()
 
-            // 1. 从 LRU 缓存获取最近使用的项目（最多 8 个）
-            let recentItems = RecentAppsManager.shared.getRecentItems(limit: 8)
+            // 1. 从 LRU 缓存获取最近使用的项目（最多 9 个，铺满面板可视区）
+            let recentItems = RecentAppsManager.shared.getRecentItems(limit: 9)
 
             for item in recentItems {
                 guard !addedKeys.contains(item.uniqueKey) else { continue }
@@ -666,8 +666,8 @@ extension SearchPanelViewController {
                 }
             }
 
-            // 2. 如果 LRU 记录不足 8 个，用默认应用补充
-            if items.count < 8 {
+            // 2. 如果 LRU 记录不足 9 个，用默认应用补充
+            if items.count < 9 {
                 let defaultApps = [
                     "/System/Library/CoreServices/Finder.app",
                     "/System/Applications/System Settings.app",
@@ -680,7 +680,7 @@ extension SearchPanelViewController {
                 ]
 
                 for path in defaultApps {
-                    guard items.count < 8 else { break }
+                    guard items.count < 9 else { break }
                     let key = "app:\(path)"
                     guard !addedKeys.contains(key) else { continue }
                     guard FileManager.default.fileExists(atPath: path) else { continue }
