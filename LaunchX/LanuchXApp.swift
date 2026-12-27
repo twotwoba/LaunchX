@@ -71,6 +71,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil
         )
 
+        // 注册系统唤醒通知（主线程看门狗：休眠期间心跳停摆，唤醒后重置基线，避免误判为卡死）
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(systemDidWake),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+
         // 2. Initialize the Search Panel (pure AppKit, no SwiftUI)
         PanelManager.shared.setup()
 
@@ -110,6 +118,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         ClipboardService.shared.saveImmediately()
         // 立即保存计算历史
         CalculatorHistoryService.shared.saveImmediately()
+    }
+
+    @objc private func systemDidWake() {
+        // 主线程看门狗重置基线并重新进入宽限期（否则唤醒后第一轮检测会把睡眠时长误判为卡死）
+        MainThreadWatchdog.shared.handleSystemDidWake()
     }
 
     /// 应用保存的键盘映射设置

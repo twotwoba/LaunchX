@@ -155,7 +155,8 @@ class HotKeyService: ObservableObject {
     let doubleTapStormDetector = FlagsStormDetector()
     var doubleTapStormPaused = false
     var doubleTapStormResumeWork: DispatchWorkItem?
-    let doubleTapStormPauseSeconds: TimeInterval = 30
+    /// 临时暂停时长（秒）。var 仅供单测缩短等待，生产代码不要改写。
+    var doubleTapStormPauseSeconds: TimeInterval = 30
 
     // MARK: - 自定义快捷键
 

@@ -67,29 +67,35 @@ extension HotKeyService {
         }
     }
 
-    /// 风暴保护：检测到 flagsChanged 风暴时，临时停止双击监听一段时间。
-    /// 运行在主线程（NSEvent monitor 回调），removeMonitor / asyncAfter 均安全。
-    private func pauseDoubleTapForStorm() {
-        guard !doubleTapStormPaused else { return }
+    /// 临时暂停双击唤起监听一段时间后自动恢复。
+    /// 两个入口：
+    /// 1. 风暴保护——flagsChanged 高频风暴（疑似 Caps Lock 回环）时主动减负；
+    /// 2. 主线程看门狗（MainThreadWatchdog.fireProtection）——真实卡顿时移除监听以恢复响应。
+    /// 之前看门狗走的是「永久移除监听」路径，睡眠唤醒误判后双击唤起再也无法恢复（Issue #23），
+    /// 现统一走本方法：暂停 + 自动恢复，录制快捷键期间（isSuspended）由 resumeAllHotKeys 重启。
+    /// 运行在主线程（NSEvent monitor 回调 / main.async），removeMonitor / asyncAfter 均安全。
+    func pauseDoubleTapTemporarily() {
+        guard useDoubleTapModifier, !doubleTapStormPaused else { return }
         doubleTapStormPaused = true
         doubleTapStormDetector.reset()
         stopDoubleTapMonitoring()
-        print("HotKeyService: ⚠️ 检测到 flagsChanged 风暴，暂停双击唤起监听 \(Int(doubleTapStormPauseSeconds))s")
+        print("HotKeyService: ⚠️ 暂停双击唤起监听 \(Int(doubleTapStormPauseSeconds))s（风暴保护/主线程看门狗）")
 
         let work = DispatchWorkItem { [weak self] in
-            self?.resumeDoubleTapFromStorm()
+            self?.resumeDoubleTapFromPause()
         }
         doubleTapStormResumeWork = work
         DispatchQueue.main.asyncAfter(
             deadline: .now() + doubleTapStormPauseSeconds, execute: work)
     }
 
-    private func resumeDoubleTapFromStorm() {
+    private func resumeDoubleTapFromPause() {
         doubleTapStormPaused = false
         doubleTapStormResumeWork = nil
-        guard useDoubleTapModifier else { return }
+        // 录制快捷键期间不抢跑，resumeAllHotKeys 会在录制结束时重启监听
+        guard useDoubleTapModifier, !isSuspended else { return }
         startDoubleTapMonitoring()
-        print("HotKeyService: 风暴暂停结束，恢复双击唤起监听")
+        print("HotKeyService: 暂停结束，恢复双击唤起监听")
     }
 
     /// 处理修饰键变化事件
@@ -97,7 +103,7 @@ extension HotKeyService {
         // 风暴保护：高频 flagsChanged（疑似 Caps Lock 输入法切换遥测回环）时，
         // 主动暂停双击唤起监听，避免监听回调持续堆积在卡死的主线程上。
         if doubleTapStormDetector.recordAndCheck() {
-            pauseDoubleTapForStorm()
+            pauseDoubleTapTemporarily()
         }
 
         let currentFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
