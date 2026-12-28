@@ -73,7 +73,7 @@ A permission onboarding flow runs on first launch — just follow the prompts. A
 
 ### Basics
 
-1. **Summon the search panel** - Press `Option + Space` (customizable, or double-tap a modifier key)
+1. **Summon the search panel** - Double-tap `⌥` (customizable)
 2. **Search apps** - Type an app name; Pinyin, Pinyin abbreviations, and fuzzy matching are supported
 3. **Launch** - Press `Enter` to open the selected item
 4. **Navigate** - Use `↑` `↓` or `Ctrl+n/p` to move through results
@@ -83,7 +83,7 @@ A permission onboarding flow runs on first launch — just follow the prompts. A
 
 | Shortcut | Action |
 |----------|--------|
-| `Option + Space` | Summon the main search panel (default) |
+| `Double-tap ⌥` | Summon the main search panel (default) |
 | `Enter` | Open the selected item |
 | `↑` / `↓` or `Ctrl+n/p` | Move up/down |
 | `Tab` | Expand IDE project list / switch focus |
