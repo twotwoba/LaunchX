@@ -95,6 +95,19 @@ enum ClipboardImageReader {
         return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 
+    /// 读取图片像素尺寸：仅解析元数据头，不解码位图，开销极小。
+    /// 面板 heightOfRow 用它取宽高比—— reloadData 会对全部历史行调用 heightOfRow，
+    /// 若在那里读盘解码（曾达 2-5 秒）主线程卡死会触发看门狗强停键盘事件 tap，
+    /// 导致注入的修饰键卡死、全局按键错乱。失败返回 nil。
+    static func pixelDimensions(from data: Data) -> NSSize? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = props[kCGImagePropertyPixelWidth] as? CGFloat,
+            let height = props[kCGImagePropertyPixelHeight] as? CGFloat
+        else { return nil }
+        return NSSize(width: width, height: height)
+    }
+
     /// 任意图片数据 → PNG；本身就是 PNG 时原样返回。
     static func pngData(fromImageData data: Data) -> Data? {
         if isPNG(data) { return data }

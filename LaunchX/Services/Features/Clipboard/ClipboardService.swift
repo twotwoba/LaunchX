@@ -754,10 +754,55 @@ final class ClipboardService: ObservableObject {
         return nil
     }
 
+    // MARK: - 面板渲染缓存（尺寸元数据 + 降采样缩略图）
+
+    /// 图片像素尺寸缓存（元数据读取，不解码）。heightOfRow 会对全部历史行调用，
+    /// 必须避免重复读盘；读写都在主线程，NSCache 足够。
+    private lazy var pixelSizeCache: NSCache<NSUUID, NSValue> = {
+        let cache = NSCache<NSUUID, NSValue>()
+        cache.countLimit = 500
+        return cache
+    }()
+
+    /// 面板预览缩略图缓存（已降采样 NSImage）。仅可见行会触发解码，缓存后滚动/重载零解码。
+    private lazy var thumbnailCache: NSCache<NSUUID, NSImage> = {
+        let cache = NSCache<NSUUID, NSImage>()
+        cache.countLimit = 60
+        cache.totalCostLimit = 8 * 1024 * 1024
+        return cache
+    }()
+
+    /// 图片像素尺寸（仅元数据，不解码位图），结果缓存。面板 heightOfRow 取宽高比专用。
+    func imagePixelSize(for item: ClipboardItem) -> NSSize? {
+        if let cached = pixelSizeCache.object(forKey: item.id as NSUUID) {
+            return cached.sizeValue
+        }
+        guard let data = imageData(for: item),
+            let size = ClipboardImageReader.pixelDimensions(from: data)
+        else { return nil }
+        pixelSizeCache.setObject(NSValue(size: size), forKey: item.id as NSUUID)
+        return size
+    }
+
+    /// 面板预览缩略图（降采样 NSImage，缓存复用）。调用方统一传同一个 maxPixelSize。
+    func thumbnail(for item: ClipboardItem, maxPixelSize: CGFloat) -> NSImage? {
+        if let cached = thumbnailCache.object(forKey: item.id as NSUUID) {
+            return cached
+        }
+        guard let data = imageData(for: item),
+            let thumb = ClipboardImageReader.thumbnail(from: data, maxPixelSize: maxPixelSize)
+        else { return nil }
+        let cost = Int(thumb.size.width * thumb.size.height * 4)
+        thumbnailCache.setObject(thumb, forKey: item.id as NSUUID, cost: cost)
+        return thumb
+    }
+
     private func deleteImageFromDisk(id: UUID) {
         let imageURL = imagesDir.appendingPathComponent("\(id.uuidString).png")
         try? FileManager.default.removeItem(at: imageURL)
         imageCache.removeObject(forKey: id as NSUUID)  // 同步清理内存缓存
+        pixelSizeCache.removeObject(forKey: id as NSUUID)
+        thumbnailCache.removeObject(forKey: id as NSUUID)
     }
 
     private func updateTotalSize() {

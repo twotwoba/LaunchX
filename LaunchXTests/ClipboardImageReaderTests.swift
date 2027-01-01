@@ -165,4 +165,18 @@ final class ClipboardImageReaderTests: XCTestCase {
         XCTAssertNil(ClipboardImageReader.thumbnail(from: Data("not an image".utf8), maxPixelSize: 100))
         XCTAssertNil(ClipboardImageReader.thumbnail(from: Data(), maxPixelSize: 100))
     }
+
+    func testPixelDimensionsReadsMetadataOnly() {
+        let png = makePNG(width: 1200, height: 800)
+
+        let size = ClipboardImageReader.pixelDimensions(from: png)
+
+        XCTAssertEqual(size?.width, 1200)
+        XCTAssertEqual(size?.height, 800)
+    }
+
+    func testPixelDimensionsRejectsInvalidData() {
+        XCTAssertNil(ClipboardImageReader.pixelDimensions(from: Data("nope".utf8)))
+        XCTAssertNil(ClipboardImageReader.pixelDimensions(from: Data()))
+    }
 }

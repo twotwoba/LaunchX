@@ -101,4 +101,25 @@ final class ClipboardImageRetentionTests: XCTestCase {
         XCTAssertEqual(service.items[0].dataSize, Int64(png.count), "移位重建后 dataSize 应保留原值")
         XCTAssertNil(service.items[0].imageData, "移位重建不应复活内存中的图片数据")
     }
+
+    func testPixelSizeAndThumbnailCaches() async throws {
+        let (service, storageURL) = try makeService()
+        defer { try? FileManager.default.removeItem(at: storageURL) }
+
+        let png = makePNG()
+        service.addItem(ClipboardItem(contentType: .image, imageData: png))
+        let item = service.items[0]
+
+        // 尺寸：makePNG 默认 8×8，元数据读取并缓存
+        let size = service.imagePixelSize(for: item)
+        XCTAssertEqual(size?.width, 8)
+        XCTAssertEqual(size?.height, 8)
+
+        // 缩略图：两次获取应命中缓存（同一实例），且尺寸不超过 maxPixelSize
+        let thumb1 = service.thumbnail(for: item, maxPixelSize: 400)
+        let thumb2 = service.thumbnail(for: item, maxPixelSize: 400)
+        XCTAssertNotNil(thumb1)
+        XCTAssertTrue(thumb1 === thumb2, "第二次获取应命中缩略图缓存")
+        XCTAssertLessThanOrEqual(max(thumb1!.size.width, thumb1!.size.height), 400)
+    }
 }

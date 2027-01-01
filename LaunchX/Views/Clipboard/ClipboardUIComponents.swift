@@ -189,11 +189,9 @@ class ClipboardCellView: NSTableCellView {
         // 根据类型配置
         switch item.contentType {
         case .image:
-            // 图片类型显示预览（按需懒加载，避免历史图片常驻内存）；
-            // 用降采样缩略图渲染，避免为几十 pt 的预览解码整张原图（见 ClipboardImageReader.thumbnail）
-            if let data = ClipboardService.shared.imageData(for: item),
-                let image = ClipboardImageReader.thumbnail(from: data, maxPixelSize: 400)
-            {
+            // 图片类型显示预览：降采样缩略图 + 缓存复用（滚动/重载不再重复解码，
+            // 也不为几十 pt 的预览解码整张原图，见 ClipboardImageReader.thumbnail）
+            if let image = ClipboardService.shared.thumbnail(for: item, maxPixelSize: 400) {
                 previewImageView.image = image
                 previewImageView.isHidden = false
                 contentLabel.isHidden = true
