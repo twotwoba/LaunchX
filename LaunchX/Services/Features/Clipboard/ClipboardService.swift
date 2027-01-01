@@ -24,7 +24,9 @@ final class ClipboardService: ObservableObject {
     private var settingsObserver: NSObjectProtocol?
 
     // 数据存储路径
-    private let storageURL: URL = {
+    /// 默认存储目录（~/Library/Application Support/LaunchX/Clipboard）。
+    /// 生产路径不变；测试通过 init(storageURL:) 注入临时目录，避免读写真实历史数据。
+    private static let defaultStorageURL: URL = {
         let appSupport = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
         ).first!
@@ -38,7 +40,8 @@ final class ClipboardService: ObservableObject {
     private let itemsFileURL: URL
     private let imagesDir: URL
 
-    private init() {
+    /// - Parameter storageURL: 存储目录，默认为生产路径；测试注入临时目录。
+    init(storageURL: URL = ClipboardService.defaultStorageURL) {
         self.itemsFileURL = storageURL.appendingPathComponent("items.json")
         self.imagesDir = storageURL.appendingPathComponent("images", isDirectory: true)
         try? FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
@@ -286,21 +289,27 @@ final class ClipboardService: ObservableObject {
                 textContent: existing.textContent,
                 rtfData: item.rtfData ?? existing.rtfData,
                 htmlData: item.htmlData ?? existing.htmlData,
-                imageData: existing.imageData ?? item.imageData,
+                imageData: nil,  // 重复图片不回填内存：磁盘已有同一张图，经懒加载回读
                 filePaths: existing.filePaths,
                 colorHex: existing.colorHex,
                 sourceAppBundleId: item.sourceAppBundleId,
-                sourceAppName: item.sourceAppName
+                sourceAppName: item.sourceAppName,
+                // 图片条目内存不持有 imageData，重算会得 0；文本条目字段都在内存，重算即准确
+                dataSize: existing.contentType == .image ? existing.dataSize : nil
             )
             items.remove(at: existingIndex)
             items.insert(existing, at: 0)
         } else {
-            items.insert(item, at: 0)
-
-            // 如果是图片，保存到磁盘
-            if item.contentType == .image, let imageData = item.imageData {
-                saveImageToDisk(id: item.id, data: imageData)
+            var newItem = item
+            // 图片落盘后立即释放内存中的 PNG：此前每张图都随条目常驻内存，
+            // 长会话下线性累积（实测 5 天 ~75 MB）。后续展示/粘贴经 imageCache → 磁盘懒加载回读。
+            if newItem.contentType == .image, let data = newItem.imageData {
+                saveImageToDisk(id: newItem.id, data: data)
+                imageCache.setObject(
+                    data as NSData, forKey: newItem.id as NSUUID, cost: data.count)
+                newItem.imageData = nil
             }
+            items.insert(newItem, at: 0)
         }
 
         // 执行清理策略
@@ -408,8 +417,8 @@ final class ClipboardService: ObservableObject {
         moveItemToFront(item)
     }
 
-    /// 将项目移到最前面（LRU行为）
-    private func moveItemToFront(_ item: ClipboardItem) {
+    /// 将项目移到最前面（LRU行为）。internal 便于测试。
+    func moveItemToFront(_ item: ClipboardItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
 
         // 如果已经在最前面，不需要移动
@@ -430,7 +439,8 @@ final class ClipboardService: ObservableObject {
             filePaths: movedItem.filePaths,
             colorHex: movedItem.colorHex,
             sourceAppBundleId: movedItem.sourceAppBundleId,
-            sourceAppName: movedItem.sourceAppName
+            sourceAppName: movedItem.sourceAppName,
+            dataSize: movedItem.dataSize  // 字段未变，保留原大小（图片条目重算会得 0）
         )
         items.insert(movedItem, at: 0)
 
@@ -721,10 +731,11 @@ final class ClipboardService: ObservableObject {
 
     // MARK: - 图片懒加载（避免历史图片 PNG 全量常驻内存）
 
-    /// 剪贴板图片内存缓存（有界，系统内存压力时自动淘汰）。
+    /// 剪贴板图片内存缓存（有界：条数 + 字节双重上限，系统内存压力时自动淘汰）。
     private lazy var imageCache: NSCache<NSUUID, NSData> = {
         let cache = NSCache<NSUUID, NSData>()
         cache.countLimit = 30  // 最多缓存 30 张图的解码数据
+        cache.totalCostLimit = 32 * 1024 * 1024  // 字节上限：单张大图可达数 MB，仅按条数挡不住
         return cache
     }()
 
@@ -737,7 +748,7 @@ final class ClipboardService: ObservableObject {
             return cached as Data
         }
         if let data = loadImageFromDisk(id: item.id) {
-            imageCache.setObject(data as NSData, forKey: key)
+            imageCache.setObject(data as NSData, forKey: key, cost: data.count)
             return data
         }
         return nil

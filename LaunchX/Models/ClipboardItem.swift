@@ -92,7 +92,8 @@ struct ClipboardItem: Identifiable, Codable, Hashable {
         filePaths: [String]? = nil,
         colorHex: String? = nil,
         sourceAppBundleId: String? = nil,
-        sourceAppName: String? = nil
+        sourceAppName: String? = nil,
+        dataSize: Int64? = nil
     ) {
         self.id = id
         self.contentType = contentType
@@ -107,24 +108,29 @@ struct ClipboardItem: Identifiable, Codable, Hashable {
         self.sourceAppBundleId = sourceAppBundleId
         self.sourceAppName = sourceAppName
 
-        // 计算数据大小
-        var size: Int64 = 0
-        if let text = textContent {
-            size += Int64(text.utf8.count)
+        // 计算数据大小；显式传入时直接采用
+        // （图片条目落盘后内存不持有 imageData，重建条目时若重算会得 0，需保留原值）
+        if let dataSize = dataSize {
+            self.dataSize = dataSize
+        } else {
+            var size: Int64 = 0
+            if let text = textContent {
+                size += Int64(text.utf8.count)
+            }
+            if let rtf = rtfData {
+                size += Int64(rtf.count)
+            }
+            if let html = htmlData {
+                size += Int64(html.count)
+            }
+            if let data = imageData {
+                size += Int64(data.count)
+            }
+            if let paths = filePaths {
+                size += Int64(paths.joined(separator: "\n").utf8.count)
+            }
+            self.dataSize = size
         }
-        if let rtf = rtfData {
-            size += Int64(rtf.count)
-        }
-        if let html = htmlData {
-            size += Int64(html.count)
-        }
-        if let data = imageData {
-            size += Int64(data.count)
-        }
-        if let paths = filePaths {
-            size += Int64(paths.joined(separator: "\n").utf8.count)
-        }
-        self.dataSize = size
     }
 
     // MARK: - 显示相关
