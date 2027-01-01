@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 
 /// 从剪贴板或图片文件读取图片，并统一转换为 PNG 数据。
 /// 剪贴板监控与「贴图」共用这一套格式探测规则，避免两处逻辑漂移。
@@ -75,6 +76,23 @@ enum ClipboardImageReader {
             let bitmap = NSBitmapImageRep(data: tiffData)
         else { return nil }
         return bitmap.representation(using: .png, properties: [:])
+    }
+
+    /// 解码降采样缩略图：按 maxPixelSize（最长边像素）直接生成小图。
+    /// 面板预览只需 ≤200×85pt，若用 NSImage(data:) 建全尺寸图，渲染缩略图时
+    /// ImageIO 仍会解码整张原图（2560×2560 约 26 MB）并驻留在 NSImage 缓存里，
+    /// 单元格复用池不销毁就一直占着。CGImageSource 缩略图在解码阶段就降采样，
+    /// 位图体积从每张数十 MB 降到 ~0.6 MB（WWDC 推荐的 downsample 模式）。解码失败返回 nil。
+    static func thumbnail(from data: Data, maxPixelSize: CGFloat) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 
     /// 任意图片数据 → PNG；本身就是 PNG 时原样返回。

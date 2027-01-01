@@ -118,4 +118,51 @@ final class ClipboardImageReaderTests: XCTestCase {
 
         XCTAssertNil(ClipboardImageReader.pngData(fromImageFile: fileURL))
     }
+
+    // MARK: - 降采样缩略图
+
+    /// 生成指定尺寸的 PNG（面板预览场景：原图远大于缩略图）。
+    private func makePNG(width: Int, height: Int) -> Data {
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        )!
+        return rep.representation(using: .png, properties: [:])!
+    }
+
+    func testThumbnailDownsamplesLargeImage() {
+        let png = makePNG(width: 1200, height: 800)
+
+        let thumb = ClipboardImageReader.thumbnail(from: png, maxPixelSize: 100)
+
+        XCTAssertNotNil(thumb)
+        // NSImage.size 被设为像素尺寸（thumbnail(from:) 内部约定），最长边应 ≤ 100
+        let size = thumb!.size
+        XCTAssertEqual(max(size.width, size.height), 100, "缩略图最长边应降采样到 maxPixelSize")
+        XCTAssertEqual(
+            size.width / max(size.height, 1), 1.5, accuracy: 0.05, "应保持原图宽高比")
+    }
+
+    func testThumbnailDoesNotUpscaleSmallImage() {
+        let png = makePNG(width: 64, height: 48)
+
+        let thumb = ClipboardImageReader.thumbnail(from: png, maxPixelSize: 400)
+
+        XCTAssertNotNil(thumb)
+        XCTAssertEqual(thumb!.size.width, 64, "小图不应被放大")
+        XCTAssertEqual(thumb!.size.height, 48, "小图不应被放大")
+    }
+
+    func testThumbnailRejectsInvalidData() {
+        XCTAssertNil(ClipboardImageReader.thumbnail(from: Data("not an image".utf8), maxPixelSize: 100))
+        XCTAssertNil(ClipboardImageReader.thumbnail(from: Data(), maxPixelSize: 100))
+    }
 }
