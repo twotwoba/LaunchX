@@ -145,6 +145,17 @@ struct ClaudeProviderPresetLoader {
             apiKeyField: "ANTHROPIC_API_KEY",
             websiteUrl: "https://modelscope.cn"
         ),
+        ClaudeProviderPreset(
+            id: "aiapi-network",
+            name: "AI API (aiapi.network)",
+            icon: "network",
+            iconColor: "#2050FF",
+            presetDescription: "AI API (aiapi.network) 聚合平台",
+            category: .aggregator,
+            baseUrl: "https://api.aiapi.network",
+            model: "glm-5.3-flash",
+            websiteUrl: "https://aiapi.network/keys"
+        ),
         // 第三方
         ClaudeProviderPreset(
             id: "packycode",
